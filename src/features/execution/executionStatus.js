@@ -16,12 +16,37 @@ export const PACKAGE_STATUS_VARIANTS = {
   [PACKAGE_STATUS.COMPLETED]: 'success',
 };
 
+// عرض حالات المراحل (BM-019 جزء B).
+export const MILESTONE_STATUS_LABELS = {
+  [MILESTONE_STATUS.PENDING]: 'قيد الانتظار',
+  [MILESTONE_STATUS.IN_PROGRESS]: 'قيد التنفيذ',
+  [MILESTONE_STATUS.SUBMITTED_FOR_REVIEW]: 'بانتظار المراجعة',
+  [MILESTONE_STATUS.APPROVED]: 'معتمدة',
+  [MILESTONE_STATUS.REWORK_REQUIRED]: 'مطلوب إعادة عمل',
+};
+
+export const MILESTONE_STATUS_VARIANTS = {
+  [MILESTONE_STATUS.PENDING]: 'default',
+  [MILESTONE_STATUS.IN_PROGRESS]: 'brand',
+  [MILESTONE_STATUS.SUBMITTED_FOR_REVIEW]: 'warning',
+  [MILESTONE_STATUS.APPROVED]: 'success',
+  [MILESTONE_STATUS.REWORK_REQUIRED]: 'danger',
+};
+
 export function getPackageStatusLabel(status) {
   return PACKAGE_STATUS_LABELS[status] || 'حالة غير معروفة';
 }
 
 export function getPackageStatusVariant(status) {
   return PACKAGE_STATUS_VARIANTS[status] || 'default';
+}
+
+export function getMilestoneStatusLabel(status) {
+  return MILESTONE_STATUS_LABELS[status] || 'حالة غير معروفة';
+}
+
+export function getMilestoneStatusVariant(status) {
+  return MILESTONE_STATUS_VARIANTS[status] || 'default';
 }
 
 // يحسب تقدم المراحل من مصفوفة milestones الراجعة من الخدمة (بدون أي استعلام إضافي).
