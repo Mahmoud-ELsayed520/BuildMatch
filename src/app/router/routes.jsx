@@ -17,6 +17,7 @@ const ContractorDashboard = React.lazy(() => import('../../features/contractor/C
 const ContractorDiscoveryPage = React.lazy(() => import('../../features/contractor/ContractorDiscoveryPage').then((module) => ({ default: module.ContractorDiscoveryPage })));
 const ContractorProfilePage = React.lazy(() => import('../../features/contractor/ContractorProfilePage').then((module) => ({ default: module.ContractorProfilePage })));
 const ExecutionDashboard = React.lazy(() => import('../../features/execution/ExecutionDashboard').then((module) => ({ default: module.ExecutionDashboard })));
+const ExecutionPackagePage = React.lazy(() => import('../../features/execution/ExecutionPackagePage').then((module) => ({ default: module.ExecutionPackagePage })));
 const AdminDashboard = React.lazy(() => import('../../features/admin/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 
 import { ProtectedRoute } from '../../components/common/ProtectedRoute';
@@ -126,11 +127,11 @@ export const routesConfig = [
           </RoleGuard>
         ),
       },
-      {
+            {
         path: ROUTES.EXECUTION_PACKAGE,
         element: (
           <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.CONTRACTOR, USER_ROLES.ADMIN]}>
-            <ExecutionDashboard />
+            <ExecutionPackagePage />
           </RoleGuard>
         ),
       },
