@@ -1,5 +1,5 @@
 import { PACKAGE_STATUS, MILESTONE_STATUS } from '../../constants/statuses';
-
+import { USER_ROLES } from '../../constants/roles';
 // عرض حالات حزمة العمل في شاشات التنفيذ (BM-019).
 // القيم تأتي من constants/statuses.js، والنصوص هنا للعرض فقط.
 export const PACKAGE_STATUS_LABELS = {
@@ -55,4 +55,120 @@ export function summarizeMilestones(milestones) {
   const sorted = [...list].sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0));
   const approved = sorted.filter((m) => m.status === MILESTONE_STATUS.APPROVED).length;
   return { total: sorted.length, approved, items: sorted };
+}
+
+// ===== BM-020: أزرار انتقال حالات المراحل (عرض فقط، الـ RPC هو اللي بيحكم فعليًا) =====
+export const MILESTONE_ACTIONS = {
+  START: {
+    key: 'start',
+    label: 'بدء التنفيذ',
+    targetStatus: MILESTONE_STATUS.IN_PROGRESS,
+    variant: 'primary',
+    successMessage: 'تم بدء تنفيذ المرحلة.',
+  },
+  SUBMIT: {
+    key: 'submit',
+    label: 'إرسال للمراجعة',
+    targetStatus: MILESTONE_STATUS.SUBMITTED_FOR_REVIEW,
+    variant: 'primary',
+    successMessage: 'تم إرسال المرحلة للمراجعة.',
+  },
+  RESUME: {
+    key: 'resume',
+    label: 'استئناف العمل',
+    targetStatus: MILESTONE_STATUS.IN_PROGRESS,
+    variant: 'primary',
+    successMessage: 'تم استئناف العمل على المرحلة.',
+  },
+  APPROVE: {
+    key: 'approve',
+    label: 'اعتماد المرحلة',
+    targetStatus: MILESTONE_STATUS.APPROVED,
+    variant: 'primary',
+    successMessage: 'تم اعتماد المرحلة.',
+  },
+  REQUEST_REWORK: {
+    key: 'rework',
+    label: 'طلب إعادة عمل',
+    targetStatus: MILESTONE_STATUS.REWORK_REQUIRED,
+    variant: 'outline',
+    requiresNotes: true,
+    successMessage: 'تم إرسال طلب إعادة العمل للمقاول.',
+  },
+};
+
+// تحدد الأزرار المتاحة للمستخدم الحالي على مرحلة معينة. الأمان الحقيقي في RLS/RPC.
+export function getAllowedMilestoneActions({
+  milestone,
+  milestones,
+  packageStatus,
+  userId,
+  role,
+  assignedContractorId,
+  ownerId,
+}) {
+  if (!milestone || !userId) return [];
+  if (![PACKAGE_STATUS.ASSIGNED, PACKAGE_STATUS.IN_PROGRESS].includes(packageStatus)) return [];
+
+  const isContractor = Boolean(assignedContractorId) && userId === assignedContractorId;
+  const isReviewer = role === USER_ROLES.ADMIN || (Boolean(ownerId) && userId === ownerId);
+  const actions = [];
+
+  if (isContractor) {
+    if (milestone.status === MILESTONE_STATUS.PENDING) {
+      const list = Array.isArray(milestones) ? milestones : [];
+      const order = milestone.sequence_order ?? 0;
+      const previousApproved = list
+        .filter((m) => (m.sequence_order ?? 0) < order)
+        .every((m) => m.status === MILESTONE_STATUS.APPROVED);
+      if (previousApproved) actions.push(MILESTONE_ACTIONS.START);
+    } else if (milestone.status === MILESTONE_STATUS.IN_PROGRESS) {
+      actions.push(MILESTONE_ACTIONS.SUBMIT);
+    } else if (milestone.status === MILESTONE_STATUS.REWORK_REQUIRED) {
+      actions.push(MILESTONE_ACTIONS.RESUME);
+    }
+  }
+
+  if (isReviewer && milestone.status === MILESTONE_STATUS.SUBMITTED_FOR_REVIEW) {
+    actions.push(MILESTONE_ACTIONS.APPROVE, MILESTONE_ACTIONS.REQUEST_REWORK);
+  }
+
+  return actions;
+}
+
+// ===== BM-021: مين يقدر يضيف تحديث تقدم (عرض فقط، RLS هو اللي بيحكم فعليًا) =====
+export function canAddProgressUpdate({ milestone, packageStatus, userId, assignedContractorId }) {
+  if (!milestone || !userId || !assignedContractorId) return false;
+  if (userId !== assignedContractorId) return false;
+  if (![PACKAGE_STATUS.ASSIGNED, PACKAGE_STATUS.IN_PROGRESS].includes(packageStatus)) return false;
+  return milestone.status === MILESTONE_STATUS.IN_PROGRESS;
+}
+
+// ===== BM-023: حالة لوحة الاستلام (عرض فقط، الـ RPC هو اللي بيحكم فعليًا) =====
+export const HANDOVER_VIEW = {
+  CAN_REQUEST: 'can_request',
+  AWAITING_STATUS: 'awaiting_in_progress',
+  AWAITING_OWNER: 'awaiting_owner',
+  CAN_APPROVE: 'can_approve',
+  COMPLETED: 'completed',
+};
+
+export function getHandoverView({ packageStatus, milestones, userId, assignedContractorId, ownerId }) {
+  if (!userId) return null;
+  const list = Array.isArray(milestones) ? milestones : [];
+  const allApproved = list.length > 0 && list.every((m) => m.status === MILESTONE_STATUS.APPROVED);
+  const isContractor = Boolean(assignedContractorId) && userId === assignedContractorId;
+  const isOwner = Boolean(ownerId) && userId === ownerId;
+  if (!isContractor && !isOwner) return null;
+
+  if (packageStatus === PACKAGE_STATUS.COMPLETED) return HANDOVER_VIEW.COMPLETED;
+  if (packageStatus === PACKAGE_STATUS.PENDING_HANDOVER) {
+    if (isOwner) return HANDOVER_VIEW.CAN_APPROVE;
+    return HANDOVER_VIEW.AWAITING_OWNER;
+  }
+  if (isContractor && allApproved) {
+    if (packageStatus === PACKAGE_STATUS.IN_PROGRESS) return HANDOVER_VIEW.CAN_REQUEST;
+    if (packageStatus === PACKAGE_STATUS.ASSIGNED) return HANDOVER_VIEW.AWAITING_STATUS;
+  }
+  return null;
 }

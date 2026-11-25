@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ChevronRight, ShieldAlert } from 'lucide-react';
 import { PageHeader } from '../../components/common/PageHeader';
@@ -8,10 +8,27 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
 import { ROUTES } from '../../constants/routes';
+import { useAuth } from '../../context/AuthContext';
+import { useNotification } from '../../context/NotificationContext';
 import { packageService } from '../../services/api/packageService';
+import { executionService } from '../../services/api/executionService';
+import { BUCKETS, storageService } from '../../services/storage/storageService';
 import { parseSupabaseError } from '../../utils/errors';
-import { getPackageStatusLabel, getPackageStatusVariant } from './executionStatus';
+import {
+  HANDOVER_VIEW,
+  MILESTONE_ACTIONS,
+  canAddProgressUpdate,
+  getAllowedMilestoneActions,
+  getHandoverView,
+  getPackageStatusLabel,
+  getPackageStatusVariant,
+} from './executionStatus';
 import { PackageMilestoneList } from './PackageMilestoneList';
+import { ReworkNotesModal } from './ReworkNotesModal';
+import { ProgressUpdateModal } from './ProgressUpdateModal';
+import { HandoverPanel } from './HandoverPanel';
+
+const MILESTONE_REWORK_ACTION = MILESTONE_ACTIONS.REQUEST_REWORK;
 
 // .single() يرجّع PGRST116 لما الصف غير موجود أو الـ RLS يمنع قراءته (الحالتين متشابهتين).
 const UNAVAILABLE_CODES = ['PGRST116', '42501'];
@@ -22,6 +39,19 @@ function formatMoney(value) {
 
 function formatDays(value) {
   return value == null ? 'غير محددة' : `${Number(value).toLocaleString('ar-EG')} يوم`;
+}
+
+// اسم الملف في الـ Storage: حروف لاتينية وأرقام فقط، والتفرد من الـ timestamp والترتيب.
+function safeFileName(name) {
+  return String(name || 'photo').replace(/[^A-Za-z0-9._-]/g, '_');
+}
+
+async function fetchPackageAndMilestones(packageId) {
+  const [packageData, milestoneData] = await Promise.all([
+    packageService.getPackageById(packageId),
+    executionService.getMilestones(packageId),
+  ]);
+  return { packageData, milestoneData: milestoneData || [] };
 }
 
 function DetailRow({ label, children }) {
@@ -35,11 +65,20 @@ function DetailRow({ label, children }) {
 
 export function ExecutionPackagePage() {
   const { packageId } = useParams();
+  const { user, role } = useAuth();
+  const { showNotification } = useNotification();
   const [pkg, setPkg] = useState(null);
+  const [milestones, setMilestones] = useState([]);
   const [loading, setLoading] = useState(true);
   const [unavailable, setUnavailable] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [busyMilestoneId, setBusyMilestoneId] = useState(null);
+  const [reworkTarget, setReworkTarget] = useState(null);
+  const [progressTarget, setProgressTarget] = useState(null);
+  const [submittingProgress, setSubmittingProgress] = useState(false);
+  const [submittingHandover, setSubmittingHandover] = useState(false);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -47,13 +86,18 @@ export function ExecutionPackagePage() {
     async function loadPackage() {
       setLoading(true);
       setPkg(null);
+      setMilestones([]);
       setUnavailable(false);
       setErrorMessage('');
       try {
-        const data = await packageService.getPackageById(packageId);
+        const { packageData, milestoneData } = await fetchPackageAndMilestones(packageId);
         if (cancelled) return;
-        if (data) setPkg(data);
-        else setUnavailable(true);
+        if (packageData) {
+          setPkg(packageData);
+          setMilestones(milestoneData);
+        } else {
+          setUnavailable(true);
+        }
       } catch (err) {
         if (cancelled) return;
         if (UNAVAILABLE_CODES.includes(err?.code)) setUnavailable(true);
@@ -70,6 +114,128 @@ export function ExecutionPackagePage() {
   }, [packageId, reloadKey]);
 
   const handleRetry = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // إعادة تحميل هادئة بعد نجاح العملية (من غير ما الصفحة ترجع لحالة التحميل).
+  const refreshPackage = useCallback(async () => {
+    const { packageData, milestoneData } = await fetchPackageAndMilestones(packageId);
+    setPkg(packageData);
+    setMilestones(milestoneData);
+  }, [packageId]);
+
+  const runMilestoneAction = useCallback(
+    async (milestone, action, notes = null) => {
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      setBusyMilestoneId(milestone.id);
+      try {
+        await executionService.updateMilestoneStatus(milestone.id, action.targetStatus, notes);
+        showNotification(action.successMessage, 'success');
+        try {
+          await refreshPackage();
+        } catch (refreshErr) {
+          showNotification(parseSupabaseError(refreshErr), 'error');
+        }
+        return true;
+      } catch (err) {
+        showNotification(parseSupabaseError(err), 'error');
+        return false;
+      } finally {
+        busyRef.current = false;
+        setBusyMilestoneId(null);
+      }
+    },
+    [refreshPackage, showNotification]
+  );
+
+  const handleAction = useCallback(
+    (milestone, action) => {
+      if (action.requiresNotes) {
+        setReworkTarget(milestone);
+        return;
+      }
+      runMilestoneAction(milestone, action);
+    },
+    [runMilestoneAction]
+  );
+
+  const handleReworkSubmit = useCallback(
+    async (notes) => {
+      if (!reworkTarget) return;
+      const ok = await runMilestoneAction(reworkTarget, MILESTONE_REWORK_ACTION, notes);
+      if (ok) setReworkTarget(null);
+    },
+    [reworkTarget, runMilestoneAction]
+  );
+
+  // BM-021: رفع الصور أولًا ثم حفظ المسارات (مش الروابط) مع التحديث.
+  // contractor_id بيتحدد من الجلسة جوه submitProgressUpdate.
+  const handleProgressSubmit = useCallback(
+    async ({ notes, percentage, files }) => {
+      if (!progressTarget || busyRef.current) return;
+      busyRef.current = true;
+      setSubmittingProgress(true);
+      const stamp = Date.now();
+      const paths = [];
+      try {
+        for (let i = 0; i < files.length; i += 1) {
+          const path = `${packageId}/${progressTarget.id}/${stamp}-${i}-${safeFileName(files[i].name)}`;
+          await storageService.uploadFile(BUCKETS.PROGRESS_PHOTOS, path, files[i]);
+          paths.push(path);
+        }
+        await executionService.submitProgressUpdate(progressTarget.id, {
+          notes,
+          percentage,
+          photos: paths,
+        });
+        showNotification('تم حفظ تحديث التقدم.', 'success');
+        setProgressTarget(null);
+        try {
+          await refreshPackage();
+        } catch (refreshErr) {
+          showNotification(parseSupabaseError(refreshErr), 'error');
+        }
+      } catch (err) {
+        const extra =
+          paths.length > 0 ? ' تم رفع بعض الصور لكن لم يتم حفظ التحديث، حاول مرة أخرى.' : '';
+        showNotification(`${parseSupabaseError(err)}${extra}`, 'error');
+      } finally {
+        busyRef.current = false;
+        setSubmittingProgress(false);
+      }
+    },
+    [packageId, progressTarget, refreshPackage, showNotification]
+  );
+
+  // BM-023: طلب الاستلام (مقاول) واعتماد الاكتمال (مالك) عبر الـ RPCs المعتمدة.
+  const handleHandoverConfirm = useCallback(
+    async (view) => {
+      if (busyRef.current) return false;
+      busyRef.current = true;
+      setSubmittingHandover(true);
+      try {
+        if (view === HANDOVER_VIEW.CAN_APPROVE) {
+          await executionService.approveCompletion(packageId);
+          showNotification('تم اعتماد اكتمال الحزمة.', 'success');
+        } else {
+          await executionService.requestHandover(packageId);
+          showNotification('تم إرسال طلب الاستلام إلى المالك.', 'success');
+        }
+        try {
+          await refreshPackage();
+        } catch (refreshErr) {
+          showNotification(parseSupabaseError(refreshErr), 'error');
+        }
+        return true;
+      } catch (err) {
+        showNotification(parseSupabaseError(err), 'error');
+        return false;
+      } finally {
+        busyRef.current = false;
+        setSubmittingHandover(false);
+      }
+    },
+    [packageId, refreshPackage, showNotification]
+  );
 
   const backLink = (
     <Link
@@ -123,13 +289,39 @@ export function ExecutionPackagePage() {
   const project = pkg.projects;
   const contractor = pkg.assigned_contractor;
 
+  const getActions = (milestone) =>
+    getAllowedMilestoneActions({
+      milestone,
+      milestones,
+      packageStatus: pkg.status,
+      userId: user?.id,
+      role,
+      assignedContractorId: pkg.assigned_contractor_id,
+      ownerId: project?.owner_id,
+    });
+
+  const canAddUpdate = (milestone) =>
+    canAddProgressUpdate({
+      milestone,
+      packageStatus: pkg.status,
+      userId: user?.id,
+      assignedContractorId: pkg.assigned_contractor_id,
+    });
+
+  const handoverView = getHandoverView({
+    packageStatus: pkg.status,
+    milestones,
+    userId: user?.id,
+    assignedContractorId: pkg.assigned_contractor_id,
+    ownerId: project?.owner_id,
+  });
   return (
     <div className="space-y-6">
       {backLink}
 
       <PageHeader
         title={pkg.title}
-        description="تفاصيل حزمة العمل ومراحل التنفيذ (عرض فقط)."
+        description="تفاصيل حزمة العمل ومراحل التنفيذ."
         action={
           <Badge variant={getPackageStatusVariant(pkg.status)}>
             {getPackageStatusLabel(pkg.status)}
@@ -145,9 +337,7 @@ export function ExecutionPackagePage() {
           <dl className="divide-y divide-gray-100">
             <DetailRow label="الميزانية التقديرية">{formatMoney(pkg.estimated_budget)}</DetailRow>
             <DetailRow label="المدة المستهدفة">{formatDays(pkg.target_duration_days)}</DetailRow>
-            {pkg.scope_of_work && (
-              <DetailRow label="نطاق العمل">{pkg.scope_of_work}</DetailRow>
-            )}
+            {pkg.scope_of_work && <DetailRow label="نطاق العمل">{pkg.scope_of_work}</DetailRow>}
           </dl>
         </CardContent>
       </Card>
@@ -194,9 +384,48 @@ export function ExecutionPackagePage() {
           <CardTitle className="text-base">مراحل التنفيذ</CardTitle>
         </CardHeader>
         <CardContent>
-          <PackageMilestoneList milestones={pkg.milestones} />
+          <PackageMilestoneList
+            milestones={milestones}
+            getActions={getActions}
+            busyMilestoneId={busyMilestoneId}
+            actionsDisabled={submittingProgress || submittingHandover}
+            onAction={handleAction}
+            canAddUpdate={canAddUpdate}
+            onAddUpdate={setProgressTarget}
+          />
         </CardContent>
       </Card>
+
+      {handoverView && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">الاستلام واكتمال الحزمة</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <HandoverPanel
+              view={handoverView}
+              onConfirm={handleHandoverConfirm}
+              submitting={submittingHandover}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      <ReworkNotesModal
+        key={reworkTarget?.id || 'closed'}
+        isOpen={reworkTarget != null}
+        onClose={() => setReworkTarget(null)}
+        onSubmit={handleReworkSubmit}
+        submitting={reworkTarget != null && busyMilestoneId === reworkTarget.id}
+      />
+
+      <ProgressUpdateModal
+        key={progressTarget ? `progress-${progressTarget.id}` : 'progress-closed'}
+        isOpen={progressTarget != null}
+        onClose={() => setProgressTarget(null)}
+        onSubmit={handleProgressSubmit}
+        submitting={submittingProgress}
+      />
     </div>
   );
 }
