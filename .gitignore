@@ -44,3 +44,5 @@ coverage/
 .pgdata/
 .pgdata_test/
 *.log
+
+.pgdata_test_pg17/
