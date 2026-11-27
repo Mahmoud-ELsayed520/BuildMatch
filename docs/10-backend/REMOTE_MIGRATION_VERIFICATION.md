@@ -2,6 +2,8 @@
 
 **Observation date:** 2026-11-27. All Supabase operations for this report were read-only. Expected project reference `enhnyxwdcbodifynlstf` matched the returned project identity. Remote is BuildMatch, `eu-west-2`, `ACTIVE_HEALTHY`, PostgreSQL `17.12.0.000`.
 
+**Execution recheck (2026-11-27):** No Supabase management tools were available. The remote project identity, migration ledger, database backup/PITR state, and advisor counts were not refreshed; the observations below are historical and must be checked again before rollout. No remote write was attempted.
+
 ## Migration ledger comparison
 
 | Version | Local migration | Remote state | Classification |

@@ -1,7 +1,7 @@
 # BuildMatch final release report
 
 **Date:** 2026-11-27
-**Overall status: NOT READY for real-backend production use.** Local security, application, and team-handoff work is implemented and verified. Hosted schema hardening, hosted Auth/email checks, a verified recovery point, GitHub push, and production deployment have not been completed. Do not route real users to the current remote backend on the assumption that the local migration state is deployed.
+**Overall status: REMOTE DATABASE BLOCKED.** Local security, application, and team-handoff work is implemented and verified. Hosted schema hardening, hosted Auth/email checks, a verified recovery point, GitHub remote verification, and production deployment have not been completed. Do not route real users to the current remote backend on the assumption that the local migration state is deployed.
 
 ## Database and migrations
 
@@ -20,7 +20,7 @@ The local migration chain has ten files, in order:
 
 All ten and the seed were applied, in order, in two clean isolated PostgreSQL **17.12** cycles. Each cycle skipped zero statements. The live server query confirmed version `17.12` and the isolated data directory. The test runner now refuses versions other than 17.12. This is local compatibility evidence only.
 
-Remote project `enhnyxwdcbodifynlstf` was last inspected read-only: the ledger contains the first six migrations, through `20261117000002`. Migrations 7–10 above are pending remotely. No Supabase Remote migration or data mutation was performed. The current round had no Supabase management tools, so no new remote history or advisor snapshot was available.
+Remote project `enhnyxwdcbodifynlstf` was last inspected read-only in the earlier Phase 3 audit: the ledger then contained the first six migrations, through `20261117000002`; migrations 7–10 were pending. This execution could not reconnect to GitHub and had no Supabase management tools, so current remote migration history, schema, backups and advisors could not be rechecked. No Supabase Remote migration or data mutation was performed.
 
 ## Security changes and authorization
 
@@ -46,6 +46,8 @@ Hosted signup, confirmation delivery/callback, login/session, recovery email/res
 | `npm run build` | Passed; Vite transformed 1,690 modules. |
 | Supabase Security/Performance/Health Advisors after remote migration | Not run; no remote migration and no Supabase tool access in this execution. Historical read-only results are listed above. |
 
+These four local commands were rerun in this execution: database 2 clean cycles / 38 assertions passed / 0 failed; Vitest 13 files / 42 passed / 0 failed; lint passed; build passed (1,690 modules). React Router future-flag notices appeared in test output and did not fail tests.
+
 Warnings in the test output were React Router future-flag notices; tests passed. No actual SMTP, hosted Storage HTTP upload, browser deployment smoke test, or remote authorization regression test was run.
 
 ## Team handoff and integration
@@ -56,17 +58,16 @@ Local service contracts and known product gaps remain documented in [TEAM_INTEGR
 
 ## GitHub and deployment
 
-- Expected/current branch: `develop` (final status must be rechecked before any future push).
-- Local commit created: `f81c85b` (`feat: complete backend security auth and team integration`).
-- Push was not attempted because `git ls-remote origin refs/heads/develop` failed with exit code 128; current remote branch state could not be fetched/verified. No force push or remote write occurred. Retry after GitHub remote access is restored, first fetch and review divergence.
-- Vercel project access/configuration and production environment variables were unavailable or not verified. No deployment URL exists to report; no deployment was attempted.
+- Local branch at the start of this verification: `develop`, HEAD `6aff7d845f7cd4ba4efba78ee476b7fcd699bebb`; implementation commit `f81c85b` is in its history. The verification changed documentation only; the ZIP remains preserved and untracked.
+- GitHub push status: unverified. `git ls-remote origin refs/heads/develop` failed because the environment could not connect to `github.com:443`. No push was attempted, and remote branch state is unknown. Do not infer a push from the local HEAD.
+- No `vercel.json` or `.vercel` project configuration exists in this checkout. No deployment URL or production environment verification is available; deployment was not attempted.
 
 ## Blockers and required next actions
 
 1. **Remote migration:** confirm a project-associated database recovery point, timestamp, retention/PITR coverage, and a usable restore procedure. Confirm Auth and Storage recovery separately. Then recheck remote migration history/schema drift and review all four pending migrations immediately before an approved rollout. Do not execute until recovery is verified.
 2. **Hosted Auth/email:** a Project Leader with dashboard permissions must verify Site URL, redirect allowlist, confirmation/recovery templates, SMTP configuration, rate limits, and leaked-password protection, then run controlled Landowner and Contractor lifecycle tests using authorized test mailboxes.
 3. **Remote verification:** after a separately approved migration, verify each migration ledger entry, RLS, ACLs, triggers, function path/EXECUTE, and view options; rerun all three Supabase advisors and scoped role tests. Resolve the three known missing profile rows only through the reviewed migration backfill; do not delete users.
-4. **GitHub:** fetch and inspect current `develop`/remote divergence, then push local commit `f81c85b` without force. `.env.local` and the user ZIP were excluded from the commit.
+4. **GitHub:** restore connectivity to `github.com:443`, fetch and inspect current `develop`/remote divergence, then push the verified local `develop` history without force if it is a fast-forward. Remote currently unverified. `.env.local` and the user ZIP are excluded from tracking/commits.
 5. **Deployment:** verify the existing Vercel project, production environment variable names/values in its dashboard (never in source/logs), and Auth callback URLs. Deploy only after the hosted backend gates above pass; record and test the actual URL.
 
 **Recommendation:** the team may continue local development using the documented service contracts. The team should not use real accounts/email or depend on the remote backend's security closure until the blockers above are completed and documented.
