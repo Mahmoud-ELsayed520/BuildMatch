@@ -1,0 +1,78 @@
+# BuildMatch final release report
+
+**Date:** 2026-11-27
+**Overall status: NOT READY for real-backend production use.** Local security, application, and team-handoff work is implemented and verified. Hosted schema hardening, hosted Auth/email checks, a verified recovery point, GitHub push, and production deployment have not been completed. Do not route real users to the current remote backend on the assumption that the local migration state is deployed.
+
+## Database and migrations
+
+The local migration chain has ten files, in order:
+
+1. `20261116000001_initial_schema.sql`
+2. `20261116000002_rls_policies.sql`
+3. `20261116000003_functions_and_rpc.sql`
+4. `20261116000004_storage_buckets.sql`
+5. `20261117000001_fix_rpc_authorization.sql`
+6. `20261117000002_set_view_security_invoker.sql`
+7. `20261117000003_limit_milestone_status_updates.sql`
+8. `20261117175421_auth_profile_bootstrap.sql`
+9. `20261117181620_harden_business_update_paths.sql`
+10. `20261127130000_close_security_gaps.sql`
+
+All ten and the seed were applied, in order, in two clean isolated PostgreSQL **17.12** cycles. Each cycle skipped zero statements. The live server query confirmed version `17.12` and the isolated data directory. The test runner now refuses versions other than 17.12. This is local compatibility evidence only.
+
+Remote project `enhnyxwdcbodifynlstf` was last inspected read-only: the ledger contains the first six migrations, through `20261117000002`. Migrations 7–10 above are pending remotely. No Supabase Remote migration or data mutation was performed. The current round had no Supabase management tools, so no new remote history or advisor snapshot was available.
+
+## Security changes and authorization
+
+Local hardening narrows table/column privileges while keeping RLS enabled. Anonymous access to application tables is removed. Workflow state changes use guarded RPCs. Client direct-write attempts on project publication, package assignment/publication, proposal acceptance/withdrawal, protected milestone fields, and change-request decisions are denied; authorized owner, assigned-contractor, reviewer, or administrator RPC paths are covered by local regression assertions.
+
+The local migration also constrains profile/document, progress, report, review, notification, and audit-log writes. `contractor_public_directory` is `security_invoker=true`. Function EXECUTE grants are limited; user-facing workflow RPCs reject `service_role`, and private helper definers use fixed paths. Detailed function-by-function findings and the table matrix are in [BACKEND_AUDIT_REPORT.md](BACKEND_AUDIT_REPORT.md) and [RLS_SECURITY_MATRIX.md](RLS_SECURITY_MATRIX.md).
+
+The prior remote advisor snapshot is **not** a post-fix result: it reported one mutable search path, four anon-callable and nine authenticated-callable SECURITY DEFINER findings, and disabled leaked-password protection. Remote schema remains unchanged, so those hosted findings remain open until migrations and hosted settings are safely applied and advisors rerun. Prior Performance Advisor findings were eight unindexed foreign keys, 39 RLS init-plan notices, and 29 unused indexes; Health Advisor returned no findings. No current Supabase advisor run was possible in this execution. No index changes were made based only on notices.
+
+## Auth, email, and existing accounts
+
+Local Auth routes/services cover Landowner and Contractor signup, pending email confirmation, callback, login, session restoration, logout, password recovery, and role-based routing. Supabase client startup now requires a valid HTTPS URL (or loopback HTTP for local development) and a public anon/publishable key; it rejects missing configuration and service-role/secret keys. The local profile bootstrap migration is covered by PostgreSQL tests.
+
+Hosted signup, confirmation delivery/callback, login/session, recovery email/reset, SMTP behavior, redirect allowlist, and password policy were not exercised. The prior read-only audit found three eligible Auth accounts without profile rows; they were left untouched. The pending bootstrap migration includes a safe legacy backfill, but those rows are not repaired on Remote until that migration is applied under an approved and recoverable rollout.
+
+## Test results
+
+| Command | Result |
+|---|---|
+| `npm run test:db` with `PG_BIN` set to PostgreSQL 17.12 and isolated `PG_DATA_DIR` | 2 clean cycles; all 10 migrations plus seed applied twice; 38 database security assertions passed, 0 failed. |
+| `npm test -- --reporter=dot` | 13 files passed; 42 tests passed, 0 failed. |
+| `npm run lint` | Passed; zero warnings/errors. |
+| `npm run build` | Passed; Vite transformed 1,690 modules. |
+| Supabase Security/Performance/Health Advisors after remote migration | Not run; no remote migration and no Supabase tool access in this execution. Historical read-only results are listed above. |
+
+Warnings in the test output were React Router future-flag notices; tests passed. No actual SMTP, hosted Storage HTTP upload, browser deployment smoke test, or remote authorization regression test was run.
+
+## Team handoff and integration
+
+[TEAM_HANDOFF_GUIDE.md](TEAM_HANDOFF_GUIDE.md) documents setup, environment variable names, auth flows, role use, service boundaries, test commands, ownership, and known gaps. Team members can continue local frontend work against the shared services and mock/local development setup. They must not infer that Remote has the local security policy or bootstrap trigger yet.
+
+Local service contracts and known product gaps remain documented in [TEAM_INTEGRATION_CONTRACTS.md](TEAM_INTEGRATION_CONTRACTS.md). Existing files such as the user's untracked ZIP were preserved and excluded from any release staging.
+
+## GitHub and deployment
+
+- Expected/current branch: `develop` (final status must be rechecked before any future push).
+- No commit was created and no push was performed in this execution.
+- Vercel project access/configuration and production environment variables were unavailable or not verified. No deployment URL exists to report; no deployment was attempted.
+
+## Blockers and required next actions
+
+1. **Remote migration:** confirm a project-associated database recovery point, timestamp, retention/PITR coverage, and a usable restore procedure. Confirm Auth and Storage recovery separately. Then recheck remote migration history/schema drift and review all four pending migrations immediately before an approved rollout. Do not execute until recovery is verified.
+2. **Hosted Auth/email:** a Project Leader with dashboard permissions must verify Site URL, redirect allowlist, confirmation/recovery templates, SMTP configuration, rate limits, and leaked-password protection, then run controlled Landowner and Contractor lifecycle tests using authorized test mailboxes.
+3. **Remote verification:** after a separately approved migration, verify each migration ledger entry, RLS, ACLs, triggers, function path/EXECUTE, and view options; rerun all three Supabase advisors and scoped role tests. Resolve the three known missing profile rows only through the reviewed migration backfill; do not delete users.
+4. **GitHub:** inspect current `develop`/remote divergence and all staged changes, exclude `.env.local` and the user ZIP, then commit and push without force. This task's shell did not have a verified write-capable GitHub path, and no push was claimed.
+5. **Deployment:** verify the existing Vercel project, production environment variable names/values in its dashboard (never in source/logs), and Auth callback URLs. Deploy only after the hosted backend gates above pass; record and test the actual URL.
+
+**Recommendation:** the team may continue local development using the documented service contracts. The team should not use real accounts/email or depend on the remote backend's security closure until the blockers above are completed and documented.
+
+## Change inventory for this execution
+
+- Updated: `.env.example`, `README.md`, auth/routing/context/service source and tests, contractor/execution feature modules, Supabase client and PostgreSQL test harness, backend reports and rollout documents.
+- Added: auth confirmation/recovery screens and form, project/Supabase client tests, auth redirect utilities/tests, migration `20261127130000_close_security_gaps.sql`, `TEAM_HANDOFF_GUIDE.md`, and this report.
+- Deleted: none.
+- `.env.local` was not read or staged; `.env.example` contains placeholders only. The untracked ZIP was not staged.

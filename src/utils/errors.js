@@ -1,42 +1,31 @@
+const messages = {
+  generic: 'حدث خطأ أثناء معالجة الطلب. يرجى المحاولة مرة أخرى.',
+  credentials: 'تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.',
+  confirmation: 'يرجى تأكيد البريد الإلكتروني قبل تسجيل الدخول.',
+  network: 'تعذر الاتصال بالخدمة. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.',
+  rate: 'تم طلب رسائل كثيرة خلال وقت قصير. انتظر قليلاً ثم حاول مرة أخرى.',
+  invalidLink: 'رابط التأكيد أو الاستعادة غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً.',
+  profile: 'تعذر تحميل ملف الحساب. لا تنشئ حساباً جديداً؛ أعد المحاولة أو تواصل مع الدعم.',
+  signup: 'تعذر إكمال إعداد الحساب. لا تعاود التسجيل الآن؛ تواصل مع الدعم إذا استمرت المشكلة.',
+};
+
 export function parseSupabaseError(error) {
-  const generic = 'حدث خطأ أثناء معالجة الطلب. يرجى المحاولة مرة أخرى.';
-  if (!error) return generic;
-  if (typeof error === 'string') return generic;
-
-  // Supabase RLS violation
-  if (error.code === '42501') {
-    return 'ليس لديك الصلاحيات الكافية لتنفيذ هذا الإجراء وفقاً لسياسات الأمان.';
+  if (!error || typeof error !== 'object') return messages.generic;
+  const code = String(error.code || '').toLowerCase();
+  const message = String(error.message || '').toLowerCase();
+  if (['invalid_credentials', 'invalid_login_credentials'].includes(code)) return messages.credentials;
+  if (code === 'email_not_confirmed') return messages.confirmation;
+  if (code === '42501') return 'ليس لديك الصلاحيات الكافية لتنفيذ هذا الإجراء وفقاً لسياسات الأمان.';
+  if (code === '23503') return 'تعذر حفظ البيانات لأن السجل المرتبط غير موجود أو لم يعد متاحاً.';
+  if (code === '23502') return 'يرجى استكمال الحقول المطلوبة ثم المحاولة مرة أخرى.';
+  if (code === '23514') return 'البيانات المدخلة لا تطابق الشروط المحددة.';
+  if (code === '23505' || ['user_already_exists', 'email_exists'].includes(code)) {
+    return 'تعذر إنشاء الحساب بهذه البيانات. جرّب تسجيل الدخول أو استعادة كلمة المرور.';
   }
-
-  // Unique constraint violation
-  if (error.code === '23505') {
-    return 'هذا السجل مسجل مسبقاً في النظام ولا يمكن تكراره.';
-  }
-
-  // Check constraint violation
-  if (error.code === '23514') {
-    return 'البيانات المدخلة لا تطابق الشروط والقواعد المحددة.';
-  }
-
-  if (error.code === '23503') {
-    return 'تعذر حفظ البيانات لأن السجل المرتبط غير موجود أو لم يعد متاحاً.';
-  }
-
-  if (error.code === '23502') {
-    return 'يرجى استكمال الحقول المطلوبة ثم المحاولة مرة أخرى.';
-  }
-
-  if (error.code === 'invalid_credentials' || error.code === 'invalid_login_credentials') {
-    return 'تعذر تسجيل الدخول. تحقق من البريد الإلكتروني وكلمة المرور.';
-  }
-
-  if (error.code === 'email_not_confirmed') {
-    return 'يرجى تأكيد البريد الإلكتروني من الرسالة المرسلة إليك قبل تسجيل الدخول.';
-  }
-
-  if (error.status === 0 || error.name === 'FetchError' || error.name === 'TypeError') {
-    return 'تعذر الاتصال بالخدمة. تحقق من اتصال الإنترنت ثم حاول مرة أخرى.';
-  }
-
-  return generic;
+  if (code === 'profile_not_found' || code === 'profile_unavailable' || code === 'session_not_found') return messages.profile;
+  if (code === 'signup_incomplete' || message.includes('database error saving new user')) return messages.signup;
+  if (['over_email_send_rate_limit', 'email_rate_limit_exceeded', '429'].includes(code) || error.status === 429) return messages.rate;
+  if (['otp_expired', 'token_expired', 'invalid_token', 'flow_state_expired', 'otp_disabled'].includes(code)) return messages.invalidLink;
+  if (error.status === 0 || error.name === 'FetchError' || error.name === 'TypeError') return messages.network;
+  return messages.generic;
 }

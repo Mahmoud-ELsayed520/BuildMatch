@@ -65,7 +65,7 @@
    ```powershell
    Copy-Item .env.example .env.local
    ```
-   Edit `.env.local` and supply the Supabase project URL and publishable/legacy anon key provided securely by the project leader. Never use a service-role or secret key in the browser:
+   Edit `.env.local` and supply the Supabase project URL and publishable/legacy anon key provided through the team's approved secret-sharing method. Never use a service-role or secret key in the browser. The app rejects missing configuration, non-HTTPS hosted URLs, and known privileged key formats:
    ```env
    VITE_SUPABASE_URL=https://your-project.supabase.co
    VITE_SUPABASE_ANON_KEY=your-anon-public-key
@@ -90,7 +90,7 @@
 
 ## 5. Database & Supabase Migrations
 
-All database schemas, constraints, RLS policies, RPC functions, and storage definitions are version-controlled under `supabase/migrations/`. The connected BuildMatch Supabase project was read-only checked on 2026-11-17: it reports PostgreSQL 17.12 and six baseline migrations. Migrations `20261117000003`, `20261117175421`, and `20261117181620` are local-only and require separate review; do not apply them from teammate branches.
+All database schemas, constraints, RLS policies, RPC functions, and storage definitions are version-controlled under `supabase/migrations/`. The connected BuildMatch Supabase project was read-only checked on 2026-11-27: reference `enhnyxwdcbodifynlstf`, PostgreSQL 17.12, six of ten migrations recorded. The last four local migrations remain pending and the hosted schema has known security drift. Do not apply them from feature branches. A reviewed deployment, verified backup/recovery evidence, and Project Leader's exact approval are required; see `docs/10-backend/FINAL_REMOTE_DEPLOYMENT_PLAN.md`.
 
 - `20261116000001_initial_schema.sql` — Schema definitions, foreign keys, indexes, and constraints.
 - `20261116000002_rls_policies.sql` — Comprehensive Row Level Security policies.

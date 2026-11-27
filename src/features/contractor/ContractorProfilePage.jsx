@@ -5,7 +5,8 @@ import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/useAuth';
-import { supabase } from '../../services/supabase/client';
+import { contractorService, VERIFICATION_DOCUMENT_TYPES } from '../../services/api/contractorService';
+import { parseSupabaseError } from '../../utils/errors';
 import { ShieldCheck, Upload, AlertCircle } from 'lucide-react';
 
 export function ContractorProfilePage() {
@@ -13,32 +14,44 @@ export function ContractorProfilePage() {
   const [profile, setProfile] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [documentType, setDocumentType] = useState(VERIFICATION_DOCUMENT_TYPES[0]);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     async function loadContractorData() {
       if (!user) return;
       try {
-        const { data: cpData } = await supabase
-          .from('contractor_profiles')
-          .select('*')
-          .eq('id', user.id)
-          .single();
-
-        const { data: docData } = await supabase
-          .from('verification_documents')
-          .select('*')
-          .eq('contractor_id', user.id);
-
+        const [cpData, docData] = await Promise.all([contractorService.getMyProfile(user.id), contractorService.getMyVerificationDocuments(user.id)]);
         setProfile(cpData);
-        setDocuments(docData || []);
+        setDocuments(docData);
       } catch (err) {
-        console.error('Error loading contractor profile:', err);
+        setError(parseSupabaseError(err));
       } finally {
         setLoading(false);
       }
     }
     loadContractorData();
   }, [user]);
+
+  const handleDocumentUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !user) return;
+    setUploading(true);
+    setError('');
+    try {
+      const document = await contractorService.uploadVerificationDocument(user.id, documentType, file);
+      setDocuments((current) => [document, ...current]);
+    } catch (err) { setError(parseSupabaseError(err)); }
+    finally { setUploading(false); event.target.value = ''; }
+  };
+
+  const openDocument = async (path) => {
+    try {
+      const url = await contractorService.getVerificationDocumentUrl(path);
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) { setError(parseSupabaseError(err)); }
+  };
 
   if (loading) {
     return (
@@ -60,6 +73,8 @@ export function ContractorProfilePage() {
         title="الملف المهني والتوثيق الهندسي"
         description="إدارة بيانات شركتك أو مكتبك الهندسي ومتابعة حالة التوثيق الإداري."
       />
+
+      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Verification Status Overview */}
@@ -119,10 +134,16 @@ export function ContractorProfilePage() {
       <Card>
         <CardHeader className="flex justify-between items-center">
           <CardTitle className="text-base">مستندات التوثيق المرفوعة</CardTitle>
-          <Button variant="outline" size="sm">
+          <div className="flex items-center gap-2">
+          <select aria-label="Verification document type" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" value={documentType} onChange={(event) => setDocumentType(event.target.value)}>
+            {VERIFICATION_DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}
+          </select>
+          <Button variant="outline" size="sm" loading={uploading} onClick={() => document.getElementById('verification-document-input')?.click()}>
             <Upload className="w-4 h-4 ml-1" />
             رفع مستند جديد
           </Button>
+          <input id="verification-document-input" className="hidden" type="file" accept="application/pdf,image/jpeg,image/png" onChange={handleDocumentUpload} />
+          </div>
         </CardHeader>
         <CardContent>
           {documents.length === 0 ? (
@@ -141,6 +162,7 @@ export function ContractorProfilePage() {
                   <Badge variant={doc.verification_status === 'approved' ? 'success' : 'warning'}>
                     {doc.verification_status}
                   </Badge>
+                  <Button size="sm" variant="ghost" onClick={() => openDocument(doc.file_path)}>View</Button>
                 </div>
               ))}
             </div>
