@@ -6,7 +6,7 @@ export const packageService = {
   async getPackagesByProject(projectId) {
     const { data, error } = await supabase
       .from('project_packages')
-      .select('*, proposals(count), assigned_contractor:contractor_profiles(business_name)')
+      .select('*, proposals!proposals_package_id_fkey(count), assigned_contractor:contractor_profiles(business_name)')
       .eq('project_id', projectId)
       .order('created_at', { ascending: true });
 
