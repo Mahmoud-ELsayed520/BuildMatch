@@ -33,4 +33,4 @@
 
 See [AUTH_EMAIL_REMOTE_VERIFICATION.md](AUTH_EMAIL_REMOTE_VERIFICATION.md) and [PHASE_3_FINAL_CLOSURE_REPORT.md](PHASE_3_FINAL_CLOSURE_REPORT.md) for blocked remote checks and approval gates.
 
-This final execution's release summary and exact blocker list are in [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md). GitHub read access could not be refreshed from this environment (`git ls-remote` exit 128); no commit or push was made.
+This final execution's release summary and exact blocker list are in [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md). Commit `f81c85b` was created locally. GitHub read access could not be refreshed from this environment (`git ls-remote` exit 128), so no push was attempted.

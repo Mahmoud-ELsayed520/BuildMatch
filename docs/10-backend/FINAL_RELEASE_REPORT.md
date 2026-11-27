@@ -57,7 +57,8 @@ Local service contracts and known product gaps remain documented in [TEAM_INTEGR
 ## GitHub and deployment
 
 - Expected/current branch: `develop` (final status must be rechecked before any future push).
-- No commit was created and no push was performed in this execution.
+- Local commit created: `f81c85b` (`feat: complete backend security auth and team integration`).
+- Push was not attempted because `git ls-remote origin refs/heads/develop` failed with exit code 128; current remote branch state could not be fetched/verified. No force push or remote write occurred. Retry after GitHub remote access is restored, first fetch and review divergence.
 - Vercel project access/configuration and production environment variables were unavailable or not verified. No deployment URL exists to report; no deployment was attempted.
 
 ## Blockers and required next actions
@@ -65,7 +66,7 @@ Local service contracts and known product gaps remain documented in [TEAM_INTEGR
 1. **Remote migration:** confirm a project-associated database recovery point, timestamp, retention/PITR coverage, and a usable restore procedure. Confirm Auth and Storage recovery separately. Then recheck remote migration history/schema drift and review all four pending migrations immediately before an approved rollout. Do not execute until recovery is verified.
 2. **Hosted Auth/email:** a Project Leader with dashboard permissions must verify Site URL, redirect allowlist, confirmation/recovery templates, SMTP configuration, rate limits, and leaked-password protection, then run controlled Landowner and Contractor lifecycle tests using authorized test mailboxes.
 3. **Remote verification:** after a separately approved migration, verify each migration ledger entry, RLS, ACLs, triggers, function path/EXECUTE, and view options; rerun all three Supabase advisors and scoped role tests. Resolve the three known missing profile rows only through the reviewed migration backfill; do not delete users.
-4. **GitHub:** inspect current `develop`/remote divergence and all staged changes, exclude `.env.local` and the user ZIP, then commit and push without force. This task's shell did not have a verified write-capable GitHub path, and no push was claimed.
+4. **GitHub:** fetch and inspect current `develop`/remote divergence, then push local commit `f81c85b` without force. `.env.local` and the user ZIP were excluded from the commit.
 5. **Deployment:** verify the existing Vercel project, production environment variable names/values in its dashboard (never in source/logs), and Auth callback URLs. Deploy only after the hosted backend gates above pass; record and test the actual URL.
 
 **Recommendation:** the team may continue local development using the documented service contracts. The team should not use real accounts/email or depend on the remote backend's security closure until the blockers above are completed and documented.
