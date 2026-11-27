@@ -1,7 +1,7 @@
 # BuildMatch production authentication investigation
 
 **Updated:** 2026-11-27
-**Status:** Verified fixes ready; production deployment and authenticated account test pending.
+**Status:** Local checks pass; corrected Production deployment pending. Real account sign-in remains unverified.
 
 ## Confirmed findings
 
@@ -32,7 +32,7 @@ Auth context and hook, auth service, Supabase client, router, root/dashboard/aut
 - `src/features/auth/LoginPage.test.jsx`: added mocked form validation, role redirect, invalid credentials, email-confirmation, and network-error tests.
 - `src/utils/errors.test.js`: added distinct auth error mapping and diagnostic-sanitization tests.
 - `.gitignore`: retains the exact ZIP exclusion and `.vercel` exclusion while keeping `.env.example` tracked and local environment files ignored.
-- `.vercelignore`: excludes environment files, docs, migrations, test files, local database data, temporary Supabase data, logs, and the ZIP from the deployment upload.
+- `.vercelignore`: excludes environment files, docs, root migration files, test files, local database data, temporary Supabase data, logs, and the ZIP from the deployment upload. Root-only exclusions preserve `src/services/supabase/client.js`.
 - This report: records findings and actual verification state.
 
 ## Security and database verification
@@ -55,5 +55,6 @@ Auth context and hook, auth service, Supabase client, router, root/dashboard/aut
 
 - Existing deployment before this fix: `dpl_2U75jiPu9djHDRcJ4Vum2ewTz9nv`, target Production, Ready, alias `build-match-virid.vercel.app`; source was the `develop` SHA above with `gitDirty=1`.
 - Production URL: `https://build-match-virid.vercel.app/`.
-- A clean deployment of the verified commit and post-deployment route checks are pending. The Vercel project remains configured for `main`; the requested `develop` production release must be deployed explicitly without changing that project setting.
+- The first manual deployment attempt failed during the Vercel build because an unanchored `supabase/` ignore pattern also excluded `src/services/supabase/client.js`. The failure was caught before Ready; `.vercelignore` is now root-anchored and the dry-run confirms the frontend client is uploaded while migrations and local data are excluded.
+- A corrected clean deployment and post-deployment route checks are pending. The Vercel project remains configured for `main`; the requested `develop` Production release is deployed explicitly without changing that project setting.
 - No browser console/network session or real authenticated login was tested. The supplied invalid-credentials message still needs verification with an authorized existing test account. No credentials were invented or used.

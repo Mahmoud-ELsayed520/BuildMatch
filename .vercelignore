@@ -1,27 +1,27 @@
-.git/
-.vercel/
+/.git/
+/.vercel/
 node_modules/
-dist/
-build/
-coverage/
-docs/
-supabase/
-.github/
-.env.example
+/dist/
+/build/
+/coverage/
+/docs/
+/supabase/
+/.github/
+/.env.example
 **/*.test.*
 src/setupTests.js
 
-.pgdata/
-.pgdata_test/
-.pgdata_test_pg17/
-.supabase/
-.supabase_tmp/
-supabase/.temp/
+/.pgdata/
+/.pgdata_test/
+/.pgdata_test_pg17/
+/.supabase/
+/.supabase_tmp/
+/supabase/.temp/
 
 BuildMatch_DEPI_PreImplementation_Pack_2026-11-16.zip
 
-.env
-.env.local
-.env.*.local
+/.env
+/.env.local
+/.env.*.local
 
 *.log
