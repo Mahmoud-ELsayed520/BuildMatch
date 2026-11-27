@@ -69,6 +69,10 @@ export const projectService = {
   },
 
   async publishProject(projectId) {
-    return this.updateProject(projectId, { status: 'open_for_proposals' });
+    const { data, error } = await supabase.rpc('publish_project', {
+      p_project_id: projectId,
+    });
+    if (error) throw error;
+    return data;
   },
 };

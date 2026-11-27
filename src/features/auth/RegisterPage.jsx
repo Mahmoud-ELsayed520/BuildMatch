@@ -9,12 +9,15 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants/routes';
 import { parseSupabaseError } from '../../utils/errors';
+import { ResendConfirmationForm } from './ResendConfirmationForm';
+import { getRoleHomePath } from '../../utils/authRedirects';
 
 export function RegisterPage() {
   const { register: signup } = useAuth();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState(null);
   const [registrationNotice, setRegistrationNotice] = useState(null);
+  const [pendingEmail, setPendingEmail] = useState('');
 
   const {
     register,
@@ -38,14 +41,15 @@ export function RegisterPage() {
       setRegistrationNotice(null);
       const result = await signup(data);
       if (!result?.session) {
-        setRegistrationNotice('تم إنشاء الحساب. راجع بريدك الإلكتروني لتأكيد العنوان، ثم سجّل الدخول.');
+        setPendingEmail(data.email);
+        setRegistrationNotice('إذا كان هذا بريداً جديداً، فتحقق من صندوق الوارد بحثاً عن رابط التأكيد.');
         return;
       }
-      if (data.role === USER_ROLES.LANDOWNER) {
-        navigate(ROUTES.LANDOWNER_DASHBOARD);
-      } else {
-        navigate(ROUTES.CONTRACTOR_PROFILE);
+      if (result.profileStatus !== 'ready' || !result.profile?.role) {
+        setRegistrationNotice('تم إنشاء جلسة الحساب لكن ملفه غير متاح. لا تعاود التسجيل؛ سجّل الخروج وأعد المحاولة لاحقاً أو تواصل مع الدعم.');
+        return;
       }
+      navigate(getRoleHomePath(result.profile.role), { replace: true });
     } catch (err) {
       setServerError(parseSupabaseError(err));
     }
@@ -69,6 +73,7 @@ export function RegisterPage() {
           {registrationNotice}
         </div>
       )}
+      {pendingEmail && <ResendConfirmationForm defaultEmail={pendingEmail} />}
 
       {/* Role Selector Tabs */}
       <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">

@@ -8,6 +8,7 @@ import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants/routes';
 import { parseSupabaseError } from '../../utils/errors';
+import { getRoleHomePath, getSafeReturnPath } from '../../utils/authRedirects';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -26,8 +27,8 @@ export function LoginPage() {
   const onSubmit = async (data) => {
     try {
       setServerError(null);
-      await login(data);
-      const destination = location.state?.from?.pathname || ROUTES.HOME;
+      const result = await login(data);
+      const destination = getSafeReturnPath(location.state?.from?.pathname) || getRoleHomePath(result.profile?.role);
       navigate(destination, { replace: true });
     } catch (err) {
       setServerError(parseSupabaseError(err));
@@ -70,6 +71,9 @@ export function LoginPage() {
       </form>
 
       <div className="text-center text-sm text-gray-600 pt-2 border-t border-gray-100">
+        <Link to={ROUTES.FORGOT_PASSWORD} className="block mb-3 text-brand-600 hover:text-brand-700 font-semibold">
+          نسيت كلمة المرور؟
+        </Link>
         ليس لديك حساب؟{' '}
         <Link to={ROUTES.REGISTER} className="text-brand-600 hover:text-brand-700 font-semibold">
           سجل الآن مجاناً

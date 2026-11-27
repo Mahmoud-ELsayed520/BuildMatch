@@ -97,7 +97,6 @@ export const executionService = {
         time_impact_days: changeData.time_impact_days ?? 0,
         package_id: packageId,
         requested_by: user.id,
-        status: 'submitted',
       })
       .select()
       .single();

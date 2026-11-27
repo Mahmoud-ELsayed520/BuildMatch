@@ -2,7 +2,7 @@
  * BuildMatch Real PostgreSQL Migration & Security Integration Test Runner
  *
  * Requirements:
- * 1. Executes all 9 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
+ * 1. Executes all 10 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
  * 2. Does NOT contaminate function privileges: verifies native PostgreSQL function grants via has_function_privilege().
  * 3. Tests real concurrent selection using separate PostgreSQL connections and transactions.
  * 4. Tests high-value authorization rules: anonymous denial, multi-tenant storage, KYC privacy, and role protections.
@@ -121,7 +121,14 @@ async function ensureServerRunning(pgBin) {
 
   try {
     await testClient.connect();
-    const { rows } = await testClient.query('SHOW data_directory;');
+    const { rows } = await testClient.query(
+      "SELECT current_setting('data_directory') AS data_directory, current_setting('server_version') AS server_version;"
+    );
+    if (rows[0].server_version !== '17.12') {
+      throw new Error(
+        `Refusing to run migration validation on PostgreSQL ${rows[0].server_version}; PostgreSQL 17.12 is required.`
+      );
+    }
     const actualDataDir = path.resolve(rows[0].data_directory).toLowerCase();
     const expectedDataDir = path.resolve(TEST_DATA_DIR).toLowerCase();
     if (actualDataDir !== expectedDataDir) {
@@ -131,7 +138,10 @@ async function ensureServerRunning(pgBin) {
     console.log(`[PostgreSQL Runner] Connected to isolated test cluster on port ${TEST_PORT}.`);
     return null;
   } catch (err) {
-    if (err.message?.startsWith('Refusing to use PostgreSQL outside')) {
+    if (
+      err.message?.startsWith('Refusing to use PostgreSQL outside') ||
+      err.message?.startsWith('Refusing to run migration validation')
+    ) {
       await testClient.end().catch(() => {});
       throw err;
     }
@@ -164,6 +174,12 @@ async function ensureServerRunning(pgBin) {
     try {
       await client.connect();
       const res = await client.query('SELECT version();');
+      const { rows } = await client.query("SELECT current_setting('server_version') AS server_version;");
+      if (rows[0].server_version !== '17.12') {
+        throw new Error(
+          `Refusing to run migration validation on PostgreSQL ${rows[0].server_version}; PostgreSQL 17.12 is required.`
+        );
+      }
       console.log(`[PostgreSQL Runner] ${res.rows[0].version}`);
       await client.end();
       return proc;
@@ -351,8 +367,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261117000003_limit_milestone_status_updates.sql');
     await runMigrationFile(client, '20261117175421_auth_profile_bootstrap.sql');
     await runMigrationFile(client, '20261117181620_harden_business_update_paths.sql');
+    await runMigrationFile(client, '20261127130000_close_security_gaps.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 9 migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 10 migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -506,6 +523,7 @@ async function runRealSecurityTests() {
       'public.approve_package_completion(uuid)',
       'public.decide_change_request(uuid, text, text)',
       'public.publish_project_package(uuid)',
+      'public.publish_project(uuid)',
       'public.withdraw_proposal(uuid)'
     ];
 
@@ -519,10 +537,8 @@ async function runRealSecurityTests() {
       if (authRes.rows[0].can_exec !== true) {
         throw new Error(`CONFIGURATION ERROR: Function ${fn} should be executable by authenticated role!`);
       }
-      if (fn.includes('publish_project_package') || fn.includes('withdraw_proposal')) {
-        const serviceRes = await client.query(`SELECT has_function_privilege('service_role', '${fn}', 'EXECUTE') AS can_exec;`);
-        if (serviceRes.rows[0].can_exec) throw new Error(`Trusted RPC ${fn} should not be directly executable by service_role`);
-      }
+      const serviceRes = await client.query(`SELECT has_function_privilege('service_role', '${fn}', 'EXECUTE') AS can_exec;`);
+      if (serviceRes.rows[0].can_exec) throw new Error(`User workflow RPC ${fn} should not be directly executable by service_role`);
     }
 
     // Public lookup function MUST be executable by anon and authenticated
@@ -531,6 +547,164 @@ async function runRealSecurityTests() {
     if (pubResAnon.rows[0].can_exec !== true || pubResAuth.rows[0].can_exec !== true) {
       throw new Error('Public contractor profile function must be executable by anon and authenticated');
     }
+  });
+
+  await test('Function Hardening: exposed helpers are invoker wrappers and private definers have fixed paths', async () => {
+    const { rows } = await client.query(`
+      SELECT n.nspname, p.proname, p.prosecdef, p.proconfig
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.oid IN (
+        'public.is_admin()'::regprocedure,
+        'public.is_approved_contractor()'::regprocedure,
+        'public.current_user_role()'::regprocedure,
+        'public.get_public_contractor_profile(uuid)'::regprocedure,
+        'private.is_admin()'::regprocedure,
+        'private.is_approved_contractor()'::regprocedure,
+        'private.current_user_role()'::regprocedure,
+        'private.get_public_contractor_profile(uuid)'::regprocedure
+      );
+    `);
+    for (const row of rows) {
+      if (!row.proconfig?.some((setting) => setting === 'search_path=pg_catalog')) {
+        throw new Error(`${row.nspname}.${row.proname} lacks fixed search_path=pg_catalog`);
+      }
+      const mustDefiner = row.nspname === 'private';
+      if (row.prosecdef !== mustDefiner) {
+        throw new Error(`${row.nspname}.${row.proname} unexpected SECURITY DEFINER=${row.prosecdef}`);
+      }
+    }
+    const allDefiners = await client.query(`
+      SELECT n.nspname, p.proname, p.proconfig
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE p.prosecdef AND n.nspname IN ('public', 'private');
+    `);
+    for (const row of allDefiners.rows) {
+      if (!row.proconfig?.some((setting) => setting.startsWith('search_path='))) {
+        throw new Error(`SECURITY DEFINER ${row.nspname}.${row.proname} has mutable search_path`);
+      }
+    }
+    const { rows: rpcExposure } = await client.query(`
+      SELECT has_function_privilege('anon', 'public.current_user_role()', 'EXECUTE') AS anon_role,
+        has_function_privilege('authenticated', 'public.current_user_role()', 'EXECUTE') AS auth_role,
+        has_function_privilege('authenticated', 'private.current_user_role()', 'EXECUTE') AS private_role,
+        has_schema_privilege('authenticated', 'private', 'USAGE') AS private_usage;
+    `);
+    if (rpcExposure[0].anon_role || rpcExposure[0].auth_role || rpcExposure[0].private_role || !rpcExposure[0].private_usage) {
+      throw new Error('Role helper grant or private helper invocation grants are incorrect');
+    }
+  });
+
+  await test('Least Privilege: anonymous users have no application-table grants and audit logs are client immutable', async () => {
+    const { rows } = await client.query(`
+      SELECT count(*)::int AS granted FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind IN ('r','v','m')
+        AND (has_table_privilege('anon', c.oid, 'SELECT') OR has_table_privilege('anon', c.oid, 'INSERT')
+          OR has_table_privilege('anon', c.oid, 'UPDATE') OR has_table_privilege('anon', c.oid, 'DELETE'));
+    `);
+    if (rows[0].granted !== 0) throw new Error('anon retains grants on application tables');
+    const audit = await client.query(`SELECT has_table_privilege('authenticated','public.audit_logs','SELECT') AS can_select,
+      has_table_privilege('authenticated','public.audit_logs','INSERT') AS can_insert,
+      has_table_privilege('authenticated','public.audit_logs','UPDATE') AS can_update,
+      has_table_privilege('authenticated','public.audit_logs','DELETE') AS can_delete;`);
+    if (!audit.rows[0].can_select || audit.rows[0].can_insert || audit.rows[0].can_update || audit.rows[0].can_delete) {
+      throw new Error('Audit logs must be admin-readable and client-immutable');
+    }
+    const auditFixture = '66666666-6666-6666-6666-666666666601';
+    await client.query(`INSERT INTO public.audit_logs (id, actor_id, action, entity_type, entity_id)
+      VALUES ('${auditFixture}', '${LANDOWNER_ID}', 'SECURITY_TEST', 'test', '${auditFixture}');`);
+    const adminAudit = await asUser(ADMIN_ID, 'authenticated', () => client.query(
+      `SELECT id FROM public.audit_logs WHERE id = '${auditFixture}';`
+    ));
+    const ownerAudit = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
+      `SELECT id FROM public.audit_logs WHERE id = '${auditFixture}';`
+    ));
+    if (adminAudit.rows.length !== 1 || ownerAudit.rows.length !== 0) {
+      throw new Error('Audit log SELECT policy must be admin-only');
+    }
+    const columns = [
+      ['profiles', 'role', 'UPDATE', false], ['profiles', 'full_name', 'UPDATE', true],
+      ['contractor_profiles', 'verification_status', 'UPDATE', false], ['contractor_profiles', 'business_name', 'UPDATE', true],
+      ['projects', 'status', 'INSERT', false], ['projects', 'status', 'UPDATE', false], ['projects', 'title', 'UPDATE', true],
+      ['milestones', 'status', 'INSERT', false], ['milestones', 'submitted_at', 'INSERT', false],
+      ['change_requests', 'status', 'INSERT', false], ['change_requests', 'decision_by', 'INSERT', false],
+      ['reviews', 'is_verified_completion', 'INSERT', false], ['reviews', 'status', 'INSERT', false], ['reviews', 'status', 'UPDATE', true],
+      ['notifications', 'user_id', 'UPDATE', false], ['notifications', 'is_read', 'UPDATE', true],
+      ['reports', 'admin_notes', 'INSERT', false], ['reports', 'status', 'INSERT', false], ['reports', 'resolved_by', 'INSERT', false],
+    ];
+    for (const [table, column, privilege, expected] of columns) {
+      const { rows: result } = await client.query(`SELECT has_column_privilege('authenticated', 'public.${table}', '${column}', '${privilege}') AS allowed;`);
+      if (result[0].allowed !== expected) throw new Error(`authenticated ${privilege} on ${table}.${column} expected ${expected}`);
+    }
+  });
+
+  await test('Change Request Insert Integrity: only participant may create an undecided submitted request', async () => {
+    const inserted = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`
+      INSERT INTO public.change_requests (package_id, requested_by, title, reason, scope_change_description)
+      VALUES ('${PKG1_ID}', '${LANDOWNER_ID}', 'Change request test', 'Need adjustment', 'Small scope change')
+      RETURNING status, decision_by, decision_notes, decided_at;
+    `));
+    if (inserted.rows[0]?.status !== 'submitted' || inserted.rows[0].decision_by !== null
+      || inserted.rows[0].decision_notes !== null || inserted.rows[0].decided_at !== null) {
+      throw new Error('Change request did not default to a clean submitted state');
+    }
+    let forgedDecisionDenied = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`
+        INSERT INTO public.change_requests (package_id, requested_by, title, reason, scope_change_description, status)
+        VALUES ('${PKG1_ID}', '${LANDOWNER_ID}', 'Forged decision', 'reason', 'scope', 'approved');
+      `));
+    } catch (err) { forgedDecisionDenied = err.code === '42501'; }
+    if (!forgedDecisionDenied) throw new Error('Client forged an approved status on change request INSERT');
+    let strangerDenied = false;
+    try {
+      await asUser(STRANGER_ID, 'authenticated', () => client.query(`
+        INSERT INTO public.change_requests (package_id, requested_by, title, reason, scope_change_description)
+        VALUES ('${PKG1_ID}', '${STRANGER_ID}', 'Unauthorized', 'reason', 'scope');
+      `));
+    } catch (err) { strangerDenied = err.code === '42501'; }
+    if (!strangerDenied) throw new Error('Nonparticipant created a change request');
+  });
+
+  await test('Milestone Insert Integrity: owner can create pending milestone but cannot forge transition metadata', async () => {
+    await client.query(`INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work)
+      VALUES ('${MILESTONE_POLICY_PACKAGE_ID}', '${PROJECT_ID}', 'Milestone insert test', 'masonry', 'Fixture', 'Fixture')
+      ON CONFLICT (id) DO NOTHING;`);
+    const valid = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`
+      INSERT INTO public.milestones (package_id, title, description, sequence_order)
+      VALUES ('${MILESTONE_POLICY_PACKAGE_ID}', 'Owner milestone', 'Valid initial state', 78)
+      RETURNING status, submitted_at, approved_at, rework_notes;
+    `));
+    if (valid.rows[0]?.status !== 'pending' || valid.rows[0].submitted_at !== null
+      || valid.rows[0].approved_at !== null || valid.rows[0].rework_notes !== null) {
+      throw new Error('Milestone did not initialize in pending state');
+    }
+    let forgedDenied = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`
+        INSERT INTO public.milestones (package_id, title, description, sequence_order, status)
+        VALUES ('${MILESTONE_POLICY_PACKAGE_ID}', 'Forged milestone', 'Invalid', 79, 'approved');
+      `));
+    } catch (err) { forgedDenied = err.code === '42501'; }
+    if (!forgedDenied) throw new Error('Client forged approved milestone status on INSERT');
+  });
+
+  await test('Project Lifecycle: direct status writes fail and owner RPC publishes draft only', async () => {
+    const projectId = '11111111-1111-1111-1111-111111111198';
+    await client.query(`INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, construction_type)
+      VALUES ('${projectId}', '${LANDOWNER_ID}', 'Draft lifecycle', 'Lifecycle test', 'Cairo', 120, 'renovation')
+      ON CONFLICT (id) DO UPDATE SET status = 'draft';`);
+    let directDenied = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`UPDATE public.projects SET status='completed' WHERE id='${projectId}';`));
+    } catch (err) { directDenied = err.code === '42501'; }
+    if (!directDenied) throw new Error('Owner directly changed project status');
+    const published = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`SELECT (public.publish_project('${projectId}')).status AS status;`));
+    if (published.rows[0]?.status !== 'open_for_proposals') throw new Error('Owner project publication RPC failed');
+    let strangerDenied = false;
+    try {
+      await asUser(STRANGER_ID, 'authenticated', () => client.query(`SELECT public.publish_project('${projectId}');`));
+    } catch (err) { strangerDenied = err.code === '42501'; }
+    if (!strangerDenied) throw new Error('Unrelated user published the project');
   });
 
   await test('Business Update Privileges: Client writes are column-limited and decision fields are RPC-only', async () => {
@@ -583,7 +757,7 @@ async function runRealSecurityTests() {
       if (!rows[0].allowed) throw new Error(`Trusted service_role UPDATE was not retained on ${table}`);
     }
     const { rows: insertRows } = await client.query(`
-      SELECT has_table_privilege('authenticated', 'public.change_requests', 'INSERT') AS change_insert,
+      SELECT has_column_privilege('authenticated', 'public.change_requests', 'title', 'INSERT') AS change_insert,
         has_table_privilege('authenticated', 'public.project_packages', 'SELECT') AS package_select,
         has_table_privilege('authenticated', 'public.proposals', 'SELECT') AS proposal_select;
     `);
@@ -667,12 +841,12 @@ async function runRealSecurityTests() {
   // GROUP 2: PROFILES & HORIZONTAL ACCESS
   // ----------------------------------------------------------------------------
   await test('RLS Profiles: Anonymous users cannot access private profiles', async () => {
-    const res = await asUser(null, 'anon', async () => {
-      return client.query(`SELECT * FROM public.profiles;`);
-    });
-    if (res.rows.length !== 0) {
-      throw new Error(`Anon was able to access profiles table! Rows: ${res.rows.length}`);
-    }
+    let denied = false;
+    try {
+      const res = await asUser(null, 'anon', () => client.query(`SELECT * FROM public.profiles;`));
+      if (res.rows.length !== 0) throw new Error(`Anon was able to access profiles table! Rows: ${res.rows.length}`);
+    } catch (err) { denied = err.code === '42501'; }
+    if (!denied) throw new Error('Anon must have no direct profile table access');
   });
 
   await test('RLS Profiles: Stranger authenticated user cannot read Landowner private profile', async () => {
@@ -712,12 +886,12 @@ async function runRealSecurityTests() {
 
 // Updated tests for contractor_public_directory with security_invoker
   await test('Profiles Privacy: anon cannot see any contractors in public directory (RLS enforced)', async () => {
-    const res = await asUser(null, 'anon', async () => {
-      return client.query(`SELECT * FROM public.contractor_public_directory;`);
-    });
-    if (res.rows.length !== 0) {
-      throw new Error(`Expected 0 rows for anon in contractor_public_directory, got ${res.rows.length}`);
-    }
+    let denied = false;
+    try {
+      const res = await asUser(null, 'anon', () => client.query(`SELECT * FROM public.contractor_public_directory;`));
+      if (res.rows.length !== 0) throw new Error(`Expected 0 rows for anon in contractor_public_directory, got ${res.rows.length}`);
+    } catch (err) { denied = err.code === '42501'; }
+    if (!denied) throw new Error('Anon must not access authenticated contractor directory view');
   });
 
   await test('Profiles Privacy: authenticated users see approved contractors without phone/notes', async () => {
@@ -781,7 +955,7 @@ async function runRealSecurityTests() {
              has_table_privilege('anon', 'public.milestones', 'SELECT') AS anon_select,
              has_table_privilege('anon', 'public.milestones', 'INSERT') AS anon_insert,
              has_table_privilege('authenticated', 'public.milestones', 'SELECT') AS auth_select,
-             has_table_privilege('authenticated', 'public.milestones', 'INSERT') AS auth_insert,
+             has_column_privilege('authenticated', 'public.milestones', 'package_id', 'INSERT') AS auth_insert,
              has_table_privilege('service_role', 'public.milestones', 'SELECT') AS service_select,
              has_table_privilege('service_role', 'public.milestones', 'INSERT') AS service_insert,
              has_function_privilege('anon', 'public.update_milestone_status(uuid,text,text)', 'EXECUTE') AS anon_rpc,
@@ -804,7 +978,7 @@ async function runRealSecurityTests() {
       || Number(p.public_column_acl_updates) !== 0 || Number(p.anon_column_acl_updates) !== 0 || Number(p.auth_column_acl_updates) !== 0 || Number(p.service_column_acl_updates) !== 0
       || Number(p.anon_effective_column_updates) !== 0 || Number(p.auth_effective_column_updates) !== 0
       || Number(p.service_effective_column_updates) !== columnsCount
-      || !p.anon_select || !p.anon_insert || !p.auth_select || !p.auth_insert || !p.service_select || !p.service_insert
+      || p.anon_select || p.anon_insert || !p.auth_select || !p.auth_insert || !p.service_select || !p.service_insert
       || p.anon_rpc || !p.auth_rpc || p.service_rpc || !p.security_definer || !p.fixed_search_path || !p.public_rpc_revoked) {
       throw new Error(`Unexpected milestone privileges: ${JSON.stringify(p)}`);
     }
@@ -868,6 +1042,22 @@ async function runRealSecurityTests() {
       `SELECT (public.update_milestone_status('${MILESTONE_PENDING_ID}', 'in_progress', NULL)).status AS status;`
     ));
     if (started.rows[0]?.status !== 'in_progress') throw new Error('Contractor start transition did not return the updated status');
+
+    const validProgress = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
+      INSERT INTO public.progress_updates (milestone_id, contractor_id, notes, percentage_completed, photos)
+      VALUES ('${MILESTONE_PENDING_ID}', '${CONTRACTOR1_APPROVED}', 'Work is underway', 35,
+        '["${MILESTONE_POLICY_PACKAGE_ID}/${MILESTONE_PENDING_ID}/progress.jpg"]'::jsonb)
+      RETURNING id;
+    `));
+    if (validProgress.rows.length !== 1) throw new Error('Assigned contractor could not submit valid in-progress update');
+    let invalidPhotoPathDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
+        INSERT INTO public.progress_updates (milestone_id, contractor_id, notes, percentage_completed, photos)
+        VALUES ('${MILESTONE_PENDING_ID}', '${CONTRACTOR1_APPROVED}', 'Wrong object path', 40, '["other-package/file.jpg"]'::jsonb);
+      `));
+    } catch (err) { invalidPhotoPathDenied = err.code === '42501'; }
+    if (!invalidPhotoPathDenied) throw new Error('Progress update accepted a photo outside its package/milestone path');
 
     const submitted = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
       `SELECT (public.update_milestone_status('${MILESTONE_PENDING_ID}', 'submitted_for_review', NULL)).status AS status;`
@@ -1081,6 +1271,24 @@ async function runRealSecurityTests() {
   // GROUP 3: STORAGE MULTI-TENANT ACCESS
   // ----------------------------------------------------------------------------
   await test('Storage RLS: Stranger cannot read private project files; owner & public can access', async () => {
+    const buckets = await client.query(`SELECT id, public, file_size_limit, allowed_mime_types FROM storage.buckets ORDER BY id;`);
+    const limits = new Map(buckets.rows.map((row) => [row.id, Number(row.file_size_limit)]));
+    if (buckets.rows.length !== 3 || buckets.rows.some((row) => row.public)
+      || limits.get('project-files') !== 26214400 || limits.get('verification-docs') !== 10485760
+      || limits.get('progress-photos') !== 15728640) {
+      throw new Error('Storage bucket privacy or agreed byte limits changed');
+    }
+    const mimeTypes = new Map(buckets.rows.map((row) => [row.id, row.allowed_mime_types]));
+    const expectedMimeTypes = {
+      'project-files': ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'application/acad', 'application/x-dwg', 'image/vnd.dwg'],
+      'verification-docs': ['application/pdf', 'image/jpeg', 'image/png'],
+      'progress-photos': ['image/jpeg', 'image/png', 'image/webp'],
+    };
+    for (const [bucket, expected] of Object.entries(expectedMimeTypes)) {
+      if (JSON.stringify([...(mimeTypes.get(bucket) || [])].sort()) !== JSON.stringify([...expected].sort())) {
+        throw new Error(`Unexpected MIME allowlist for ${bucket}`);
+      }
+    }
     await client.query(`
       INSERT INTO storage.objects (id, bucket_id, name, owner)
       VALUES
@@ -1112,6 +1320,24 @@ async function runRealSecurityTests() {
       return client.query(`SELECT * FROM storage.objects WHERE name = '${PROJECT_ID}/private_drawing.dwg';`);
     });
     if (resOwner.rows.length !== 1) throw new Error('Owner could not access own private file');
+
+    const progressPath = `${MILESTONE_POLICY_PACKAGE_ID}/${MILESTONE_PENDING_ID}/progress.jpg`;
+    await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
+      INSERT INTO storage.objects (id, bucket_id, name, owner)
+      VALUES ('a0000000-0000-0000-0000-000000000003', 'progress-photos', '${progressPath}', '${CONTRACTOR1_APPROVED}');
+    `));
+    const progressOwner = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
+      `SELECT id FROM storage.objects WHERE name = '${progressPath}';`
+    ));
+    if (progressOwner.rows.length !== 1) throw new Error('Project owner could not read assigned package progress photo');
+    let unauthorizedProgressWriteDenied = false;
+    try {
+      await asUser(STRANGER_ID, 'authenticated', () => client.query(`
+        INSERT INTO storage.objects (id, bucket_id, name, owner)
+        VALUES ('a0000000-0000-0000-0000-000000000004', 'progress-photos', '${progressPath}', '${STRANGER_ID}');
+      `));
+    } catch (err) { unauthorizedProgressWriteDenied = err.code === '42501'; }
+    if (!unauthorizedProgressWriteDenied) throw new Error('Unassigned user uploaded a progress photo');
   });
 
   await test('Verification Documents RLS: Stranger cannot read KYC documents; owner can access', async () => {

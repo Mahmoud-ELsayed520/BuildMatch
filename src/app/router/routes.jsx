@@ -6,6 +6,9 @@ import { DashboardLayout } from '../layouts/DashboardLayout';
 const HomePage = React.lazy(() => import('../../features/home/HomePage').then((module) => ({ default: module.HomePage })));
 const LoginPage = React.lazy(() => import('../../features/auth/LoginPage').then((module) => ({ default: module.LoginPage })));
 const RegisterPage = React.lazy(() => import('../../features/auth/RegisterPage').then((module) => ({ default: module.RegisterPage })));
+const ForgotPasswordPage = React.lazy(() => import('../../features/auth/ForgotPasswordPage').then((module) => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = React.lazy(() => import('../../features/auth/ResetPasswordPage').then((module) => ({ default: module.ResetPasswordPage })));
+const EmailConfirmedPage = React.lazy(() => import('../../features/auth/EmailConfirmedPage').then((module) => ({ default: module.EmailConfirmedPage })));
 const UnauthorizedPage = React.lazy(() => import('../../features/auth/UnauthorizedPage').then((module) => ({ default: module.UnauthorizedPage })));
 const NotFoundPage = React.lazy(() => import('../../features/auth/NotFoundPage').then((module) => ({ default: module.NotFoundPage })));
 
@@ -46,6 +49,9 @@ export const routesConfig = [
     children: [
       { path: ROUTES.LOGIN, element: <LoginPage /> },
       { path: ROUTES.REGISTER, element: <RegisterPage /> },
+      { path: ROUTES.FORGOT_PASSWORD, element: <ForgotPasswordPage /> },
+      { path: ROUTES.RESET_PASSWORD, element: <ResetPasswordPage /> },
+      { path: ROUTES.EMAIL_CONFIRMED, element: <EmailConfirmedPage /> },
     ],
   },
 
