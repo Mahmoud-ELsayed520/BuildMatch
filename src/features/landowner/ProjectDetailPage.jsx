@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -8,10 +8,38 @@ import { Spinner } from '../../components/ui/Spinner';
 import { EmptyState } from '../../components/common/EmptyState';
 import { projectService } from '../../services/api/projectService';
 import { packageService } from '../../services/api/packageService';
-import { proposalService } from '../../services/api/proposalService';
 import { formatCurrency, formatArea } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
-import { Plus, Layers, MapPin, CheckCircle, ShieldCheck } from 'lucide-react';
+import { packageSchema } from '../../validations/projectSchemas';
+import { Modal } from '../../components/ui/Modal';
+import { Input } from '../../components/ui/Input';
+import { useNotification } from '../../context/NotificationContext';
+import { Plus, Layers, CheckCircle } from 'lucide-react';
+
+const emptyPackage = {
+  title: '', category: '', description: '', scope_of_work: '',
+  estimated_budget: '', target_duration_days: '',
+};
+
+const packageCategories = [
+  ['excavation_foundation', 'الحفر والأساسات'], ['concrete_skeleton', 'الهيكل الخرساني'],
+  ['masonry', 'أعمال المباني'], ['plumbing_sanitary', 'السباكة والأعمال الصحية'],
+  ['electrical', 'الأعمال الكهربائية'], ['hvac', 'التكييف والتهوية'], ['insulation', 'العزل'],
+  ['plaster_gypsum', 'المحارة والجبس'], ['flooring_tiling', 'الأرضيات والبلاط'],
+  ['painting', 'الدهانات'], ['carpentry_aluminum', 'النجارة والألوميتال'],
+  ['facades', 'الواجهات'], ['turnkey', 'تسليم مفتاح'],
+];
+
+function packageValidationMessage(issue) {
+  if (issue.path[0] === 'category') return 'يرجى اختيار تصنيف للحزمة.';
+  if (issue.code === 'invalid_type' || issue.code === 'too_small' || issue.code === 'invalid_enum_value') {
+    const limits = { title: 'يجب ألا يقل العنوان عن 5 أحرف.', description: 'يجب ألا يقل الوصف عن 10 أحرف.', scope_of_work: 'يجب ألا يقل نطاق العمل عن 15 حرفًا.' };
+    return limits[issue.path[0]] || 'يرجى التحقق من قيمة هذا الحقل.';
+  }
+  if (issue.path[0] === 'estimated_budget') return 'يجب أن تكون الميزانية رقمًا موجبًا.';
+  if (issue.path[0] === 'target_duration_days') return 'يجب أن تكون المدة عددًا صحيحًا موجبًا من الأيام.';
+  return issue.message || 'يرجى التحقق من قيمة هذا الحقل.';
+}
 
 export function ProjectDetailPage() {
   const { projectId } = useParams();
@@ -19,6 +47,66 @@ export function ProjectDetailPage() {
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isPackageModalOpen, setPackageModalOpen] = useState(false);
+  const [packageForm, setPackageForm] = useState(emptyPackage);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [submissionError, setSubmissionError] = useState('');
+  const [savingPackage, setSavingPackage] = useState(false);
+  const { showNotification } = useNotification();
+
+  const closePackageModal = useCallback(() => {
+    if (savingPackage) return;
+    setPackageModalOpen(false);
+    setFieldErrors({});
+    setSubmissionError('');
+  }, [savingPackage]);
+
+  const submitPackage = async (event) => {
+    event.preventDefault();
+    if (savingPackage) return;
+    setFieldErrors({});
+    setSubmissionError('');
+    const candidate = {
+      ...packageForm,
+      estimated_budget: packageForm.estimated_budget.trim() === '' ? undefined : packageForm.estimated_budget,
+      target_duration_days: packageForm.target_duration_days.trim() === '' ? undefined : packageForm.target_duration_days,
+    };
+    const parsed = packageSchema.safeParse(candidate);
+    if (!parsed.success) {
+      setFieldErrors(parsed.error.issues.reduce((errors, issue) => {
+        const field = issue.path[0];
+        if (field) errors[field] = packageValidationMessage(issue);
+        return errors;
+      }, {}));
+      return;
+    }
+    const packageData = {
+      ...parsed.data,
+      estimated_budget: parsed.data.estimated_budget ?? null,
+      target_duration_days: parsed.data.target_duration_days ?? null,
+    };
+    setSavingPackage(true);
+    try {
+      const createdPackage = await packageService.createPackage(project.id, packageData);
+      let refreshed = true;
+      try {
+        const updatedPackages = await packageService.getPackagesByProject(project.id);
+        setPackages(updatedPackages || []);
+      } catch (refreshError) {
+        refreshed = false;
+        setPackages((current) => [...current, { ...createdPackage, proposals: [], assigned_contractor: null }]);
+        if (import.meta.env.DEV) console.error('Package created but package list refresh failed', { code: refreshError?.code, status: refreshError?.status });
+      }
+      setPackageForm(emptyPackage);
+      setPackageModalOpen(false);
+      showNotification(refreshed ? 'تمت إضافة حزمة العمل بنجاح.' : 'تمت إضافة الحزمة، تعذر تحديث القائمة من الخادم.', refreshed ? 'success' : 'info');
+    } catch (err) {
+      if (import.meta.env.DEV) console.error('Failed to create work package', { code: err?.code, status: err?.status });
+      setSubmissionError(parseSupabaseError(err));
+    } finally {
+      setSavingPackage(false);
+    }
+  };
 
   useEffect(() => {
     async function fetchProjectData() {
@@ -122,7 +210,7 @@ export function ProjectDetailPage() {
             <Layers className="w-5 h-5 text-brand-600" />
             حزم العمل التابعة للمشروع ({packages.length})
           </CardTitle>
-          <Button variant="outline" size="sm">
+          <Button variant="outline" size="sm" onClick={() => { setPackageForm(emptyPackage); setFieldErrors({}); setSubmissionError(''); setPackageModalOpen(true); }}>
             <Plus className="w-4 h-4 ml-1" />
             إضافة حزمة عمل جديدة
           </Button>
@@ -173,6 +261,38 @@ export function ProjectDetailPage() {
           )}
         </CardContent>
       </Card>
+      <Modal isOpen={isPackageModalOpen} onClose={closePackageModal} title="إضافة حزمة عمل جديدة" className="max-w-2xl" closeDisabled={savingPackage}>
+        <form onSubmit={submitPackage} className="space-y-4" dir="rtl" noValidate>
+          <Input name="title" label="عنوان الحزمة" placeholder="مثال: تنفيذ أعمال الأساسات" value={packageForm.title} error={fieldErrors.title} disabled={savingPackage} onChange={(e) => setPackageForm({ ...packageForm, title: e.target.value })} />
+          <div>
+            <label htmlFor="package-category" className="mb-1 block text-sm font-medium text-gray-700">التصنيف</label>
+            <select id="package-category" name="category" value={packageForm.category} disabled={savingPackage} aria-invalid={Boolean(fieldErrors.category)} aria-describedby={fieldErrors.category ? 'package-category-error' : undefined} onChange={(e) => setPackageForm({ ...packageForm, category: e.target.value })} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${fieldErrors.category ? 'border-red-400' : 'border-gray-300'}`}>
+              <option value="">اختر تصنيف الحزمة</option>
+              {packageCategories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            {fieldErrors.category && <p id="package-category-error" className="mt-1 text-xs font-medium text-red-600" role="alert">{fieldErrors.category}</p>}
+          </div>
+          <div>
+            <label htmlFor="package-description" className="mb-1 block text-sm font-medium text-gray-700">وصف الحزمة</label>
+            <textarea id="package-description" name="description" rows="3" value={packageForm.description} disabled={savingPackage} aria-invalid={Boolean(fieldErrors.description)} onChange={(e) => setPackageForm({ ...packageForm, description: e.target.value })} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${fieldErrors.description ? 'border-red-400' : 'border-gray-300'}`} placeholder="اكتب وصفًا مختصرًا للأعمال المطلوبة" />
+            {fieldErrors.description && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{fieldErrors.description}</p>}
+          </div>
+          <div>
+            <label htmlFor="package-scope" className="mb-1 block text-sm font-medium text-gray-700">نطاق العمل بالتفصيل</label>
+            <textarea id="package-scope" name="scope_of_work" rows="4" value={packageForm.scope_of_work} disabled={savingPackage} aria-invalid={Boolean(fieldErrors.scope_of_work)} onChange={(e) => setPackageForm({ ...packageForm, scope_of_work: e.target.value })} className={`w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 ${fieldErrors.scope_of_work ? 'border-red-400' : 'border-gray-300'}`} placeholder="اذكر الأعمال والمواد والتفاصيل المشمولة" />
+            {fieldErrors.scope_of_work && <p className="mt-1 text-xs font-medium text-red-600" role="alert">{fieldErrors.scope_of_work}</p>}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input name="estimated_budget" type="number" min="0.01" step="0.01" label="الميزانية التقديرية (جنيه مصري)" placeholder="اختياري" value={packageForm.estimated_budget} error={fieldErrors.estimated_budget} disabled={savingPackage} onChange={(e) => setPackageForm({ ...packageForm, estimated_budget: e.target.value })} />
+            <Input name="target_duration_days" type="number" min="1" step="1" label="المدة المستهدفة (يوم)" placeholder="اختياري" value={packageForm.target_duration_days} error={fieldErrors.target_duration_days} disabled={savingPackage} onChange={(e) => setPackageForm({ ...packageForm, target_duration_days: e.target.value })} />
+          </div>
+          {submissionError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{submissionError}</p>}
+          <div className="flex flex-col-reverse gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:justify-start">
+            <Button type="submit" loading={savingPackage} disabled={savingPackage}>{savingPackage ? 'جارٍ الحفظ...' : 'إضافة الحزمة'}</Button>
+            <Button type="button" variant="outline" disabled={savingPackage} onClick={closePackageModal}>إلغاء</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
