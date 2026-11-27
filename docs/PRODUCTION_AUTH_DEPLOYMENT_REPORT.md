@@ -1,7 +1,7 @@
 # BuildMatch production authentication investigation
 
 **Updated:** 2026-11-27
-**Status:** Local checks pass; corrected Production deployment pending. Real account sign-in remains unverified.
+**Status:** READY WITH DOCUMENTED LIMITATIONS — route and configuration fixes are deployed; real account sign-in remains unverified.
 
 ## Confirmed findings
 
@@ -15,7 +15,7 @@ The supplied Arabic sign-in error is produced by the frontend's safe message map
 
 ### Production configuration
 
-- Vercel project `build-match` is linked to `Mahmoud-ELsayed520/BuildMatch`; framework is Vite. Its configured Production branch is `main`. The active Production deployment was manually built from `develop` at `4b4526e386c424ead19895dc9e7fcef0c6621d82`, and reported `gitDirty=1`.
+- Vercel project `build-match` is linked to `Mahmoud-ELsayed520/BuildMatch`; framework is Vite. Its configured Production branch is `main`. Before this fix, the active Production deployment was manually built from `develop` at `4b4526e386c424ead19895dc9e7fcef0c6621d82`, and reported `gitDirty=1`.
 - Both required Production variables, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, exist. Private, value-free comparisons confirmed both match the local values. The current production JavaScript bundle embeds those same values and references the expected Supabase project. The public key was checked as non-privileged; no key value is recorded here.
 - The public Supabase Auth settings endpoint is reachable. It reports signup enabled, email provider enabled, and auto-confirm disabled (email confirmation is required). The app uses the expected confirmation callback path.
 - Hosted Site URL/redirect allowlist, SMTP/template settings, and current remote migration/profile-trigger state could not be inspected with available Supabase management access. No Supabase setting or database state was changed.
@@ -49,12 +49,17 @@ Auth context and hook, auth service, Supabase client, router, root/dashboard/aut
 - `npm run lint`: passed.
 - `npm run build`: passed; Vite transformed 1,691 modules.
 - `npm run test:db`: passed as above.
-- `git diff --check`: passed before final staging.
+- `git diff --check`: passed before each commit.
+- Post-deployment HTTP smoke check: `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/confirmed`, and `/landowner` all returned HTTP 200 with the app shell.
+- Live production JavaScript embeds the expected Supabase URL and public key (boolean comparisons only); no placeholder Supabase config was found.
+- No browser console/network session or real-account sign-in, registration, recovery, or logout test was performed.
 
 ## Deployment and remaining verification
 
 - Existing deployment before this fix: `dpl_2U75jiPu9djHDRcJ4Vum2ewTz9nv`, target Production, Ready, alias `build-match-virid.vercel.app`; source was the `develop` SHA above with `gitDirty=1`.
 - Production URL: `https://build-match-virid.vercel.app/`.
-- The first manual deployment attempt failed during the Vercel build because an unanchored `supabase/` ignore pattern also excluded `src/services/supabase/client.js`. The failure was caught before Ready; `.vercelignore` is now root-anchored and the dry-run confirms the frontend client is uploaded while migrations and local data are excluded.
-- A corrected clean deployment and post-deployment route checks are pending. The Vercel project remains configured for `main`; the requested `develop` Production release is deployed explicitly without changing that project setting.
-- No browser console/network session or real authenticated login was tested. The supplied invalid-credentials message still needs verification with an authorized existing test account. No credentials were invented or used.
+- The first manual deployment attempt failed during the Vercel build because an unanchored `supabase/` ignore pattern also excluded `src/services/supabase/client.js`. The failure was caught before Ready. A corrective commit root-anchored exclusions; final dry-run confirms the frontend client is uploaded while migrations and local data are excluded.
+- Successful deployment: **`dpl_8a56h9uFmLUTLyoJcgFTDJ7uEhvp`**, target Production, Ready, production alias `https://build-match-virid.vercel.app/`, deployment URL `https://build-match-p2djgg4du-mahmoudelsayed2005710-9689s-projects.vercel.app`.
+- Vercel confirms source SHA `e93b06ce63e105469ce1e302b88e31f3a08ce35b` on `develop`; the production alias points to this deployment. The local Git tree was clean at deployment time. Vercel's response omitted `gitDirty`, so that field was not independently confirmed.
+- The Vercel project remains configured for `main`; the requested `develop` Production release was deployed explicitly without changing that project setting.
+- The supplied invalid-credentials message still needs account-level verification with an authorized existing test account. No credentials were invented or used. If sign-in still fails, use the safe development diagnostic (`code`, `name`, `status`) to capture the error category.
