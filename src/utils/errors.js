@@ -29,3 +29,20 @@ export function parseSupabaseError(error) {
   if (error.status === 0 || error.name === 'FetchError' || error.name === 'TypeError') return messages.network;
   return messages.generic;
 }
+
+export function getSafeAuthDiagnostic(error) {
+  if (!error || typeof error !== 'object') return {};
+
+  const diagnostic = {};
+  if (typeof error.name === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(error.name)) {
+    diagnostic.name = error.name;
+  }
+  if (typeof error.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(error.code)) {
+    diagnostic.code = error.code;
+  }
+  if (Number.isInteger(error.status) && error.status >= 0 && error.status <= 999) {
+    diagnostic.status = error.status;
+  }
+
+  return diagnostic;
+}

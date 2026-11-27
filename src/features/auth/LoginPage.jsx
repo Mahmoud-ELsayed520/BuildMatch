@@ -7,7 +7,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants/routes';
-import { parseSupabaseError } from '../../utils/errors';
+import { getSafeAuthDiagnostic, parseSupabaseError } from '../../utils/errors';
 import { getRoleHomePath, getSafeReturnPath } from '../../utils/authRedirects';
 
 export function LoginPage() {
@@ -31,6 +31,9 @@ export function LoginPage() {
       const destination = getSafeReturnPath(location.state?.from?.pathname) || getRoleHomePath(result.profile?.role);
       navigate(destination, { replace: true });
     } catch (err) {
+      if (import.meta.env.DEV) {
+        console.error('Supabase sign-in failed', getSafeAuthDiagnostic(err));
+      }
       setServerError(parseSupabaseError(err));
     }
   };

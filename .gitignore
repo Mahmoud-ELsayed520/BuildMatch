@@ -46,3 +46,7 @@ coverage/
 *.log
 
 .pgdata_test_pg17/
+
+# User-provided pre-implementation archive; keep it out of Git.
+BuildMatch_DEPI_PreImplementation_Pack_2026-11-16.zip
+.vercel
