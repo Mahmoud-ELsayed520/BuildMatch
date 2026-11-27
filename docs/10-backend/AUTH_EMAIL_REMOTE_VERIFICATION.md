@@ -2,6 +2,8 @@
 
 **Project:** `enhnyxwdcbodifynlstf` (identity confirmed read-only), PostgreSQL 17.12.0.000. **No hosted Auth or SMTP setting was read/changed through the available tools, and no email was sent.**
 
+**Latest recheck (2026-11-27):** Supabase management tools were unavailable in this execution. Hosted project identity/settings and all Auth/email evidence below remain from the earlier read-only observation and were not refreshed. No real account, email, or login was tested.
+
 ## Confirmed remote facts
 
 - Current remote migration history has no `20261117175421_auth_profile_bootstrap.sql`; catalog inspection shows no BuildMatch `auth.users` bootstrap trigger.
