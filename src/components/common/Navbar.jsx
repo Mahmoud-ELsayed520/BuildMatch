@@ -8,6 +8,15 @@ import { Button } from '../ui/Button';
 export function Navbar() {
   const { user, profile, logout, isLandowner, isContractor, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const logoDestination = !user
+    ? ROUTES.HOME
+    : isAdmin
+      ? ROUTES.ADMIN_DASHBOARD
+      : isContractor
+        ? ROUTES.CONTRACTOR_DASHBOARD
+        : isLandowner
+          ? ROUTES.LANDOWNER_DASHBOARD
+          : ROUTES.HOME;
 
   const handleLogout = async () => {
     await logout();
@@ -19,7 +28,7 @@ export function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
           <div className="flex items-center gap-3">
-            <Link to={ROUTES.HOME} className="flex items-center gap-2 font-bold text-xl text-brand-700">
+            <Link to={logoDestination} className="flex items-center gap-2 font-bold text-xl text-brand-700">
               <Building2 className="w-7 h-7 text-brand-600" />
               <span>BuildMatch</span>
             </Link>
