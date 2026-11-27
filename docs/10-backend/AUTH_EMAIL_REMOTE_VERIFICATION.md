@@ -2,7 +2,7 @@
 
 **Project:** `enhnyxwdcbodifynlstf` (identity confirmed read-only), PostgreSQL 17.12.0.000. **No hosted Auth or SMTP setting was read/changed through the available tools, and no email was sent.**
 
-**Latest recheck (2026-11-27):** Supabase management tools were unavailable in this execution. Hosted project identity/settings and all Auth/email evidence below remain from the earlier read-only observation and were not refreshed. No real account, email, or login was tested.
+**Latest recheck (2026-11-27):** Supabase CLI is absent, `.supabase` has no project link, and no Supabase management integration is available in this execution. Hosted project identity/settings and all Auth/email evidence below remain from the earlier read-only observation and were not refreshed. No real account, email, or login was tested.
 
 ## Confirmed remote facts
 
