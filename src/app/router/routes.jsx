@@ -3,22 +3,80 @@ import { RootLayout } from '../layouts/RootLayout';
 import { AuthLayout } from '../layouts/AuthLayout';
 import { DashboardLayout } from '../layouts/DashboardLayout';
 
-const HomePage = React.lazy(() => import('../../features/home/HomePage').then((module) => ({ default: module.HomePage })));
-const LoginPage = React.lazy(() => import('../../features/auth/LoginPage').then((module) => ({ default: module.LoginPage })));
-const RegisterPage = React.lazy(() => import('../../features/auth/RegisterPage').then((module) => ({ default: module.RegisterPage })));
-const UnauthorizedPage = React.lazy(() => import('../../features/auth/UnauthorizedPage').then((module) => ({ default: module.UnauthorizedPage })));
-const NotFoundPage = React.lazy(() => import('../../features/auth/NotFoundPage').then((module) => ({ default: module.NotFoundPage })));
+const HomePage = React.lazy(() =>
+  import('../../features/home/HomePage').then((module) => ({ default: module.HomePage }))
+);
+const LoginPage = React.lazy(() =>
+  import('../../features/auth/LoginPage').then((module) => ({ default: module.LoginPage }))
+);
+const RegisterPage = React.lazy(() =>
+  import('../../features/auth/RegisterPage').then((module) => ({ default: module.RegisterPage }))
+);
+const UnauthorizedPage = React.lazy(() =>
+  import('../../features/auth/UnauthorizedPage').then((module) => ({
+    default: module.UnauthorizedPage,
+  }))
+);
+const NotFoundPage = React.lazy(() =>
+  import('../../features/auth/NotFoundPage').then((module) => ({ default: module.NotFoundPage }))
+);
 
-const LandownerDashboard = React.lazy(() => import('../../features/landowner/LandownerDashboard').then((module) => ({ default: module.LandownerDashboard })));
-const CreateProjectPage = React.lazy(() => import('../../features/landowner/CreateProjectPage').then((module) => ({ default: module.CreateProjectPage })));
-const ProjectDetailPage = React.lazy(() => import('../../features/landowner/ProjectDetailPage').then((module) => ({ default: module.ProjectDetailPage })));
-const ProposalComparisonPage = React.lazy(() => import('../../features/landowner/ProposalComparisonPage').then((module) => ({ default: module.ProposalComparisonPage })));
-const ContractorDashboard = React.lazy(() => import('../../features/contractor/ContractorDashboard').then((module) => ({ default: module.ContractorDashboard })));
-const ContractorDiscoveryPage = React.lazy(() => import('../../features/contractor/ContractorDiscoveryPage').then((module) => ({ default: module.ContractorDiscoveryPage })));
-const ContractorProfilePage = React.lazy(() => import('../../features/contractor/ContractorProfilePage').then((module) => ({ default: module.ContractorProfilePage })));
-const ExecutionDashboard = React.lazy(() => import('../../features/execution/ExecutionDashboard').then((module) => ({ default: module.ExecutionDashboard })));
-const ExecutionPackagePage = React.lazy(() => import('../../features/execution/ExecutionPackagePage').then((module) => ({ default: module.ExecutionPackagePage })));
-const AdminDashboard = React.lazy(() => import('../../features/admin/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
+const LandownerDashboard = React.lazy(() =>
+  import('../../features/landowner/LandownerDashboard').then((module) => ({
+    default: module.LandownerDashboard,
+  }))
+);
+const CreateProjectPage = React.lazy(() =>
+  import('../../features/landowner/CreateProjectPage').then((module) => ({
+    default: module.CreateProjectPage,
+  }))
+);
+const ProjectDetailPage = React.lazy(() =>
+  import('../../features/landowner/ProjectDetailPage').then((module) => ({
+    default: module.ProjectDetailPage,
+  }))
+);
+const ProposalComparisonPage = React.lazy(() =>
+  import('../../features/landowner/ProposalComparisonPage').then((module) => ({
+    default: module.ProposalComparisonPage,
+  }))
+);
+const ContractorDashboard = React.lazy(() =>
+  import('../../features/contractor/ContractorDashboard').then((module) => ({
+    default: module.ContractorDashboard,
+  }))
+);
+const ContractorDiscoveryPage = React.lazy(() =>
+  import('../../features/contractor/ContractorDiscoveryPage').then((module) => ({
+    default: module.ContractorDiscoveryPage,
+  }))
+);
+const ContractorProfilePage = React.lazy(() =>
+  import('../../features/contractor/ContractorProfilePage').then((module) => ({
+    default: module.ContractorProfilePage,
+  }))
+);
+const ExecutionDashboard = React.lazy(() =>
+  import('../../features/execution/ExecutionDashboard').then((module) => ({
+    default: module.ExecutionDashboard,
+  }))
+);
+const ExecutionPackagePage = React.lazy(() =>
+  import('../../features/execution/ExecutionPackagePage').then((module) => ({
+    default: module.ExecutionPackagePage,
+  }))
+);
+const AdminDashboard = React.lazy(() =>
+  import('../../features/admin/AdminDashboard').then((module) => ({
+    default: module.AdminDashboard,
+  }))
+);
+
+const VerificationReviewPage = React.lazy(() =>
+  import('../../features/admin/VerificationReviewPage').then((module) => ({
+    default: module.VerificationReviewPage,
+  }))
+);
 
 import { ProtectedRoute } from '../../components/common/ProtectedRoute';
 import { RoleGuard } from '../../components/common/RoleGuard';
@@ -35,7 +93,15 @@ export const routesConfig = [
       { path: ROUTES.UNAUTHORIZED, element: <UnauthorizedPage /> },
       {
         path: ROUTES.CONTRACTOR_DISCOVERY,
-        element: <ProtectedRoute><RoleGuard allowedRoles={[USER_ROLES.CONTRACTOR, USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}><ContractorDiscoveryPage /></RoleGuard></ProtectedRoute>,
+        element: (
+          <ProtectedRoute>
+            <RoleGuard
+              allowedRoles={[USER_ROLES.CONTRACTOR, USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}
+            >
+              <ContractorDiscoveryPage />
+            </RoleGuard>
+          </ProtectedRoute>
+        ),
       },
       { path: '*', element: <NotFoundPage /> },
     ],
@@ -85,11 +151,19 @@ export const routesConfig = [
       },
       {
         path: ROUTES.LANDOWNER_PROJECT_DETAIL,
-        element: <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}><ProjectDetailPage /></RoleGuard>,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}>
+            <ProjectDetailPage />
+          </RoleGuard>
+        ),
       },
       {
         path: ROUTES.LANDOWNER_PACKAGE_DETAIL,
-        element: <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}><ProposalComparisonPage /></RoleGuard>,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.ADMIN]}>
+            <ProposalComparisonPage />
+          </RoleGuard>
+        ),
       },
 
       // Contractor Role Routes
@@ -127,7 +201,7 @@ export const routesConfig = [
           </RoleGuard>
         ),
       },
-            {
+      {
         path: ROUTES.EXECUTION_PACKAGE,
         element: (
           <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.CONTRACTOR, USER_ROLES.ADMIN]}>
@@ -149,7 +223,7 @@ export const routesConfig = [
         path: ROUTES.ADMIN_VERIFICATIONS,
         element: (
           <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
-            <AdminDashboard />
+            <VerificationReviewPage />
           </RoleGuard>
         ),
       },
