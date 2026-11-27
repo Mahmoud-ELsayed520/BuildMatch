@@ -20,7 +20,7 @@ The local migration chain has ten files, in order:
 
 All ten and the seed were applied, in order, in two clean isolated PostgreSQL **17.12** cycles. Each cycle skipped zero statements. The live server query confirmed version `17.12` and the isolated data directory. The test runner now refuses versions other than 17.12. This is local compatibility evidence only.
 
-Remote project `enhnyxwdcbodifynlstf` was last inspected read-only in the earlier Phase 3 audit: the ledger then contained the first six migrations, through `20261117000002`; migrations 7–10 were pending. This execution could not reconnect to GitHub and had no Supabase management tools, so current remote migration history, schema, backups and advisors could not be rechecked. No Supabase Remote migration or data mutation was performed.
+Remote project `enhnyxwdcbodifynlstf` was last inspected read-only in the earlier Phase 3 audit: the ledger then contained the first six migrations, through `20261117000002`; migrations 7–10 were pending. This execution had no Supabase CLI/authenticated management integration and no local project link, so current remote migration history, schema, backups and advisors could not be rechecked. No Supabase Remote migration or data mutation was performed.
 
 ## Security changes and authorization
 
@@ -58,17 +58,17 @@ Local service contracts and known product gaps remain documented in [TEAM_INTEGR
 
 ## GitHub and deployment
 
-- Local branch at the start of this verification: `develop`, HEAD `6aff7d845f7cd4ba4efba78ee476b7fcd699bebb`; implementation commit `f81c85b` is in its history. The verification changed documentation only; the ZIP remains preserved and untracked.
-- GitHub push status: unverified. `git ls-remote origin refs/heads/develop` failed because the environment could not connect to `github.com:443`. No push was attempted, and remote branch state is unknown. Do not infer a push from the local HEAD.
-- No `vercel.json` or `.vercel` project configuration exists in this checkout. No deployment URL or production environment verification is available; deployment was not attempted.
+- Local branch: `develop`, HEAD `d71327f4d56803ad792cd01fe86cd9ba2ce954a6`. `git branch -vv` shows one commit ahead of the cached `origin/develop` reference at `6aff7d8`; this tracking ref may be stale.
+- GitHub push status: unverified. `git ls-remote origin refs/heads/develop` could not connect to `github.com:443`; `gh auth status` exited 1. No push was attempted, and remote branch state is unknown. Do not infer a push from the local HEAD.
+- Supabase CLI is not installed; `.supabase` contains only telemetry data and no project link. Vercel CLI is installed but `vercel whoami` exits 1; no `vercel.json` or `.vercel` project configuration exists. No deployment URL or production environment verification is available; deployment was not attempted.
 
 ## Blockers and required next actions
 
 1. **Remote migration:** confirm a project-associated database recovery point, timestamp, retention/PITR coverage, and a usable restore procedure. Confirm Auth and Storage recovery separately. Then recheck remote migration history/schema drift and review all four pending migrations immediately before an approved rollout. Do not execute until recovery is verified.
 2. **Hosted Auth/email:** a Project Leader with dashboard permissions must verify Site URL, redirect allowlist, confirmation/recovery templates, SMTP configuration, rate limits, and leaked-password protection, then run controlled Landowner and Contractor lifecycle tests using authorized test mailboxes.
 3. **Remote verification:** after a separately approved migration, verify each migration ledger entry, RLS, ACLs, triggers, function path/EXECUTE, and view options; rerun all three Supabase advisors and scoped role tests. Resolve the three known missing profile rows only through the reviewed migration backfill; do not delete users.
-4. **GitHub:** restore connectivity to `github.com:443`, fetch and inspect current `develop`/remote divergence, then push the verified local `develop` history without force if it is a fast-forward. Remote currently unverified. `.env.local` and the user ZIP are excluded from tracking/commits.
-5. **Deployment:** verify the existing Vercel project, production environment variable names/values in its dashboard (never in source/logs), and Auth callback URLs. Deploy only after the hosted backend gates above pass; record and test the actual URL.
+4. **GitHub:** restore `github.com:443` access and authenticate `gh`; fetch current `develop`, inspect its divergence from local (one commit ahead of the cached tracking ref at last inspection), then push only if fast-forward. `.env.local` and the user ZIP are excluded from tracking/commits.
+5. **Deployment:** authenticate Vercel CLI or provide the existing project connection; verify production environment variable names/values in its dashboard (never in source/logs) and Auth callback URLs. Deploy only after the hosted backend gates above pass; record and test the actual URL.
 
 **Recommendation:** the team may continue local development using the documented service contracts. The team should not use real accounts/email or depend on the remote backend's security closure until the blockers above are completed and documented.
 

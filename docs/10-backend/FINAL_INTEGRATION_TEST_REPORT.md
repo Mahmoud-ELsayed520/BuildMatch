@@ -20,6 +20,9 @@
 | `npm run build` | **Passed, 1,690 modules transformed** | Local Vite production build; not deployed. |
 | `npm run test:db` | **2 clean migration cycles; 38 security assertions passed, 0 failed** | Isolated local PostgreSQL **17.12**, live query confirmed server version and data directory `C:/Users/PC/AppData/Local/Temp/BuildMatch-PG17-Connection-20261127`; runner now enforces exact version 17.12. PostgreSQL 18 was not used. |
 | `git ls-remote origin refs/heads/develop` | **Failed, exit 1** | Network could not connect to `github.com:443`; remote branch HEAD and push status remain unverified. No push attempted. |
+| `gh auth status` | **Failed, exit 1** | GitHub CLI has no verified authenticated session in this environment. |
+| `vercel whoami` | **Failed, exit 1** | Vercel CLI is installed, but no authenticated account was verified. |
+| Supabase CLI/project link | **Unavailable** | CLI is absent; `.supabase` contains telemetry only, no linked project reference. |
 | Remote Auth end-to-end | **Not run** | No dedicated test-account authorization, hosted settings, or test mailbox. |
 | Remote post-migration database/security tests | **Not run** | No remote migration approval; live remote remains pre-hardening. |
 | Responsive/RTL browser smoke test | **Not run** | No browser/device smoke harness or approved Figma reference supplied. |
@@ -34,4 +37,4 @@
 
 See [AUTH_EMAIL_REMOTE_VERIFICATION.md](AUTH_EMAIL_REMOTE_VERIFICATION.md) and [PHASE_3_FINAL_CLOSURE_REPORT.md](PHASE_3_FINAL_CLOSURE_REPORT.md) for blocked remote checks and approval gates.
 
-This final execution's release summary and exact blocker list are in [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md). The current local HEAD is `6aff7d8`; GitHub could not be reached (`github.com:443`), so neither remote branch state nor push status is verified.
+This final execution's release summary and exact blocker list are in [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md). Local HEAD is `d71327f`; the cached origin tracking ref is `6aff7d8`, so local develop appears one commit ahead, but GitHub could not be reached (`github.com:443`) and the remote state is unverified.
