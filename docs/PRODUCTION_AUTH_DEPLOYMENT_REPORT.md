@@ -3,6 +3,15 @@
 **Updated:** 2026-11-27
 **Status:** READY WITH DOCUMENTED LIMITATIONS — route and configuration fixes are deployed; real account sign-in remains unverified.
 
+## Final production authentication check
+
+- Browser automation was not available in this environment (no Playwright/Puppeteer package or browser executable was found). Production was checked through HTTP route requests and static bundle inspection only.
+- The deployed bundle contains the expected Supabase project URL and public anon key, verified by private boolean comparison. No key or token value is included in this report.
+- No authorized existing test account was provided or available in the workspace. To avoid using credentials without authorization, no authentication request was sent. Therefore there is no observed sign-in response status, `name`, or `code`, and no authenticated dashboard or refresh/session-persistence result to report.
+- Source inspection shows the supplied invalid-credentials UI message is mapped from Supabase Auth codes `invalid_credentials` or `invalid_login_credentials`. If that message was shown during a real login, the failure occurred at the authentication stage, before profile retrieval, role resolution, or dashboard navigation. This is a source-based conclusion about the reported message, not a newly observed production response.
+- After successful Supabase authentication, the app fetches the user's `profiles` row, then resolves the dashboard route from the profile role (or a safe return path). Profile errors have separate error codes and messages. These later stages remain unverified in production.
+- Evidence still needed to complete production auth verification: an authorized existing test account, permission to perform one login using that account, and browser automation or an equivalent browser session. The check should capture only response status plus safe `name`/`code` metadata, confirm the role-appropriate destination, and refresh once to verify the session persists.
+
 ## Confirmed findings
 
 ### Direct auth route failure
@@ -52,7 +61,7 @@ Auth context and hook, auth service, Supabase client, router, root/dashboard/aut
 - `git diff --check`: passed before each commit.
 - Post-deployment HTTP smoke check: `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/confirmed`, and `/landowner` all returned HTTP 200 with the app shell.
 - Live production JavaScript embeds the expected Supabase URL and public key (boolean comparisons only); no placeholder Supabase config was found.
-- No browser console/network session or real-account sign-in, registration, recovery, or logout test was performed.
+- No browser console/network session or real-account sign-in, registration, recovery, or logout test was performed. The final production auth check above records the exact evidence gap.
 
 ## Deployment and remaining verification
 
@@ -62,4 +71,4 @@ Auth context and hook, auth service, Supabase client, router, root/dashboard/aut
 - Successful deployment: **`dpl_8a56h9uFmLUTLyoJcgFTDJ7uEhvp`**, target Production, Ready, production alias `https://build-match-virid.vercel.app/`, deployment URL `https://build-match-p2djgg4du-mahmoudelsayed2005710-9689s-projects.vercel.app`.
 - Vercel confirms source SHA `e93b06ce63e105469ce1e302b88e31f3a08ce35b` on `develop`; the production alias points to this deployment. The local Git tree was clean at deployment time. Vercel's response omitted `gitDirty`, so that field was not independently confirmed.
 - The Vercel project remains configured for `main`; the requested `develop` Production release was deployed explicitly without changing that project setting.
-- The supplied invalid-credentials message still needs account-level verification with an authorized existing test account. No credentials were invented or used. If sign-in still fails, use the safe development diagnostic (`code`, `name`, `status`) to capture the error category.
+- The supplied invalid-credentials message still needs account-level verification with an authorized existing test account. No credentials were invented or used, and no production auth POST was sent. The exact sign-in status/code/name, profile retrieval, role resolution, dashboard redirect, and session persistence are unverified; see the final production authentication check above.
