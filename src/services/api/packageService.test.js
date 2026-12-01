@@ -26,6 +26,21 @@ describe('packageService write contracts', () => {
     });
   });
 
+  it('updates only the documented editable fields of one package', async () => {
+    const row = { id: 'package-1', title: 'New title' };
+    const single = vi.fn().mockResolvedValue({ data: row, error: null });
+    const select = vi.fn(() => ({ single }));
+    const eq = vi.fn(() => ({ select }));
+    const update = vi.fn(() => ({ eq }));
+    supabase.from.mockReturnValue({ update });
+
+    await expect(packageService.updatePackage('package-1', {
+      title: 'New title', status: 'assigned', assigned_contractor_id: 'attacker', project_id: 'other-project',
+    })).resolves.toEqual(row);
+    expect(update).toHaveBeenCalledWith({ title: 'New title' });
+    expect(eq).toHaveBeenCalledWith('id', 'package-1');
+  });
+
   it('publishes through the owner-authorized database RPC', async () => {
     const row = { id: 'package-1', status: 'open' };
     supabase.rpc.mockResolvedValue({ data: row, error: null });
