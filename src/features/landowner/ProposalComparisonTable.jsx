@@ -19,7 +19,7 @@ const rows = [
 
 const bestLabels = { price: 'الأقل سعرًا', duration: 'الأقصر مدة' };
 
-export function ProposalComparisonTable({ proposals, canSelect, awardingId, onSelect }) {
+export function ProposalComparisonTable({ proposals, canSelect, onSelect }) {
   const lowestPrice = Math.min(...proposals.map((proposal) => Number(proposal.total_price)));
   const shortestDuration = Math.min(...proposals.map((proposal) => Number(proposal.proposed_duration_days)));
 
@@ -87,11 +87,7 @@ export function ProposalComparisonTable({ proposals, canSelect, awardingId, onSe
                 {proposal.status === 'accepted' ? (
                   <span className="text-xs font-bold text-emerald-700">تم تعيين هذا العرض رسميًا</span>
                 ) : canSelect && proposal.status === 'submitted' ? (
-                  <Button
-                    size="sm"
-                    loading={awardingId === proposal.id}
-                    onClick={() => onSelect(proposal.id)}
-                  >
+                  <Button size="sm" onClick={() => onSelect(proposal)}>
                     <Check className="ml-1 h-4 w-4" />
                     ترسية الحزمة على هذا العرض
                   </Button>

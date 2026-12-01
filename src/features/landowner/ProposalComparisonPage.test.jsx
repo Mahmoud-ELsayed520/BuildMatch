@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProposalComparisonPage } from './ProposalComparisonPage';
 import { packageService } from '../../services/api/packageService';
@@ -123,5 +123,59 @@ describe('ProposalComparisonPage', () => {
     renderPage();
     fireEvent.click(await screen.findByText('إعادة المحاولة'));
     expect(await screen.findByText('مقاول أ')).toBeTruthy();
+  });
+
+  describe('contractor selection', () => {
+    const openConfirmation = async () => {
+      renderPage();
+      const buttons = await screen.findAllByText('ترسية الحزمة على هذا العرض');
+      fireEvent.click(buttons[0]);
+      return screen.findByText('تأكيد ترسية الحزمة');
+    };
+
+    it('asks for confirmation before calling the database', async () => {
+      await openConfirmation();
+      expect(screen.getByText('تأكيد الترسية')).toBeTruthy();
+      expect(proposalService.selectContractorProposal).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByText('إلغاء'));
+      expect(screen.queryByText('تأكيد ترسية الحزمة')).toBeNull();
+      expect(proposalService.selectContractorProposal).not.toHaveBeenCalled();
+    });
+
+    it('calls the RPC once on double click and shows the result after reloading', async () => {
+      let finish;
+      proposalService.selectContractorProposal.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      await openConfirmation();
+
+      fireEvent.click(screen.getByText('تأكيد الترسية'));
+      fireEvent.click(screen.getByText('تأكيد الترسية'));
+      expect(proposalService.selectContractorProposal).toHaveBeenCalledTimes(1);
+      expect(proposalService.selectContractorProposal).toHaveBeenCalledWith('p1', 'b');
+      expect(screen.queryByText(/تمت الترسية بنجاح/)).toBeNull();
+
+      packageService.getPackageById.mockResolvedValue({ ...pkg, status: 'assigned' });
+      proposalService.getProposalsForPackage.mockResolvedValue([
+        makeProposal('a', 'مقاول أ', 150000, 60, { status: 'rejected' }),
+        makeProposal('b', 'مقاول ب', 120000, 90, { status: 'accepted' }),
+      ]);
+      finish({});
+
+      expect(await screen.findByText('تمت الترسية بنجاح على مقاول ب.')).toBeTruthy();
+      await waitFor(() => expect(screen.getByText('العرض المعتمد')).toBeTruthy());
+      expect(screen.queryByText('ترسية الحزمة على هذا العرض')).toBeNull();
+      expect(screen.getByText('فتح مساحة التنفيذ')).toBeTruthy();
+    });
+
+    it('shows a clear error and allows another attempt when selection fails', async () => {
+      proposalService.selectContractorProposal.mockRejectedValue({
+        message: 'Package is not currently open for selection. Current status: assigned',
+      });
+      await openConfirmation();
+      fireEvent.click(screen.getByText('تأكيد الترسية'));
+
+      expect(await screen.findByText('هذه الحزمة لم تعد مفتوحة للاختيار.')).toBeTruthy();
+      expect(screen.queryByText(/تمت الترسية بنجاح/)).toBeNull();
+      expect(screen.getByText('تأكيد الترسية').closest('button').disabled).toBe(false);
+    });
   });
 });

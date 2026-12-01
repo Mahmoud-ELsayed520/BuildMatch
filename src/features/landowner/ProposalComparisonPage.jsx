@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
@@ -9,16 +9,34 @@ import { packageService } from '../../services/api/packageService';
 import { proposalService } from '../../services/api/proposalService';
 import { formatCurrency } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
+import { ConfirmSelectionModal } from './ConfirmSelectionModal';
 import { ProposalComparisonTable } from './ProposalComparisonTable';
 import { packageStatusLabels } from './statusLabels';
 
+const selectionErrors = [
+  ['not currently open', 'هذه الحزمة لم تعد مفتوحة للاختيار.'],
+  ['only submitted proposals', 'هذا العرض لم يعد متاحًا للاختيار.'],
+  ['does not exist', 'هذا العرض غير موجود لهذه الحزمة.'],
+  ['unverified or rejected contractor', 'لا يمكن الترسية على مقاول غير موثق.'],
+];
+
+function getSelectionError(err) {
+  const message = String(err?.message || '').toLowerCase();
+  const known = selectionErrors.find(([text]) => message.includes(text));
+  return known ? known[1] : parseSupabaseError(err);
+}
+
 export function ProposalComparisonPage() {
   const { packageId } = useParams();
-  const navigate = useNavigate();
   const [pkg, setPkg] = useState(null);
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [awardingId, setAwardingId] = useState(null);
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [awarding, setAwarding] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
+  const [awardedName, setAwardedName] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState(null);
   const [sortBy, setSortBy] = useState('price');
 
@@ -44,22 +62,51 @@ export function ProposalComparisonPage() {
     loadComparisonData();
   }, [loadComparisonData]);
 
-  const handleSelectProposal = async (proposalId) => {
-    const confirmed = window.confirm(
-      'تنبيه: الترسية عملية نهائية وستغلق التنافس لهذه الحزمة وترفض بقية العروض تلقائياً. هل أنت متأكد من الاستمرار؟'
-    );
-    if (!confirmed) return;
+  const openConfirmation = (proposal) => {
+    setSelectionError('');
+    setConfirmTarget(proposal);
+  };
+
+  const closeConfirmation = () => {
+    if (!awarding) setConfirmTarget(null);
+  };
+
+  const refreshData = async () => {
+    const [pkgData, propsData] = await Promise.all([
+      packageService.getPackageById(packageId),
+      proposalService.getProposalsForPackage(packageId),
+    ]);
+    setPkg(pkgData);
+    setProposals(propsData || []);
+  };
+
+  const confirmSelection = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setAwarding(true);
+    setSelectionError('');
 
     try {
-      setAwardingId(proposalId);
-      await proposalService.selectContractorProposal(packageId, proposalId);
-      alert('تمت الترسية واعتماد المقاول بنجاح!');
-      navigate(`/execution/packages/${packageId}`);
+      await proposalService.selectContractorProposal(packageId, confirmTarget.id);
     } catch (err) {
-      alert('فشلت عملية الترسية: ' + parseSupabaseError(err));
-    } finally {
-      setAwardingId(null);
+      setSelectionError(getSelectionError(err));
+      submittingRef.current = false;
+      setAwarding(false);
+      return;
     }
+
+    setAwardedName(confirmTarget.contractor?.business_name || 'المقاول');
+    setConfirmTarget(null);
+
+    try {
+      await refreshData();
+      setRefreshFailed(false);
+    } catch {
+      setRefreshFailed(true);
+    }
+
+    submittingRef.current = false;
+    setAwarding(false);
   };
 
   if (loading) {
@@ -100,6 +147,16 @@ export function ProposalComparisonPage() {
         }
       />
 
+      {awardedName && (
+        <div role="status" className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          <p className="font-bold">تمت الترسية بنجاح على {awardedName}.</p>
+          {refreshFailed && <p>تعذر تحديث القائمة، أعد تحميل الصفحة لرؤية الحالة الجديدة.</p>}
+          <Link to={`/execution/packages/${packageId}`} className="inline-block font-medium text-blue-900 underline">
+            فتح مساحة التنفيذ
+          </Link>
+        </div>
+      )}
+
       {proposals.length === 0 ? (
         <EmptyState
           title="لم يتم تقديم أي عروض حتى الآن"
@@ -123,11 +180,20 @@ export function ProposalComparisonPage() {
           </div>
           <ProposalComparisonTable
             proposals={sortedProposals}
-            canSelect={!isAssigned && awardingId === null}
-            awardingId={awardingId}
-            onSelect={handleSelectProposal}
+            canSelect={!isAssigned && !awarding && !awardedName}
+            onSelect={openConfirmation}
           />
         </>
+      )}
+
+      {confirmTarget && (
+        <ConfirmSelectionModal
+          proposal={confirmTarget}
+          busy={awarding}
+          error={selectionError}
+          onConfirm={confirmSelection}
+          onCancel={closeConfirmation}
+        />
       )}
     </div>
   );
