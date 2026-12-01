@@ -1,143 +1,166 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PageHeader } from '../../components/common/PageHeader';
+import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
-import { EmptyState } from '../../components/common/EmptyState';
 import { Spinner } from '../../components/ui/Spinner';
+import { EmptyState } from '../../components/common/EmptyState';
+import { useAuth } from '../../hooks/useAuth';
 import { projectService } from '../../services/api/projectService';
-import { ROUTES } from '../../constants/routes';
-import { Plus, FolderKanban, Clock, CheckCircle2 } from 'lucide-react';
+import { packageService } from '../../services/api/packageService';
+import { executionService } from '../../services/api/executionService';
+import { parseSupabaseError } from '../../utils/errors';
 import { formatCurrency } from '../../utils/formatters';
+import { ROUTES } from '../../constants/routes';
+import { projectStatusLabels, packageStatusLabels } from './statusLabels';
+
+const linkClass = 'inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-blue-900 px-5 py-2 text-center text-base text-white hover:bg-blue-800 sm:w-56';
+
+function getProposalsCount(packages) {
+  return packages.reduce((total, pkg) => total + (pkg.proposals?.[0]?.count || 0), 0);
+}
+
+function getStatusSummary(packages) {
+  return Object.keys(packageStatusLabels)
+    .map((status) => ({
+      status,
+      count: packages.filter((pkg) => pkg.status === status).length,
+    }))
+    .filter((item) => item.count > 0);
+}
 
 export function LandownerDashboard() {
+  const { profile } = useAuth();
   const [projects, setProjects] = useState([]);
+  const [reviewCount, setReviewCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     async function loadData() {
+      setLoading(true);
+      setError('');
+
       try {
-        const data = await projectService.getMyProjects();
-        setProjects(data || []);
+        const myProjects = await projectService.getMyProjects();
+        const projectsWithPackages = await Promise.all(
+          myProjects.map(async (project) => {
+            const packages = await packageService.getPackagesByProject(project.id);
+            return { ...project, packages };
+          })
+        );
+        const executionPackages = await executionService.getMyExecutionPackages();
+        const projectIds = myProjects.map((project) => project.id);
+        const milestones = executionPackages
+          .filter((pkg) => projectIds.includes(pkg.project.id))
+          .flatMap((pkg) => pkg.milestones);
+
+        setProjects(projectsWithPackages);
+        setReviewCount(milestones.filter((item) => item.status === 'submitted_for_review').length);
       } catch (err) {
-        console.error('Error fetching landowner projects:', err);
+        setError(parseSupabaseError(err));
       } finally {
         setLoading(false);
       }
     }
+
     loadData();
-  }, []);
+  }, [reload]);
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div dir="rtl" role="alert" className="space-y-4 rounded-lg border border-red-200 bg-red-50 p-6 text-center">
+        <p className="text-red-700">{error}</p>
+        <Button variant="outline" onClick={() => setReload(reload + 1)}>
+          إعادة المحاولة
+        </Button>
+      </div>
+    );
+  }
+
+  const allPackages = projects.flatMap((project) => project.packages);
+  const activeProjects = projects.filter(
+    (project) => !['draft', 'completed', 'cancelled', 'closed'].includes(project.status)
+  );
+
+  const metrics = [
+    { title: 'مشروعات نشطة', value: activeProjects.length },
+    { title: 'حزم مفتوحة', value: allPackages.filter((pkg) => pkg.status === 'open').length },
+    { title: 'عروض مستلمة', value: getProposalsCount(allPackages) },
+    { title: 'مراحل بانتظار المراجعة', value: reviewCount },
+  ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title="لوحة تحكم مالك المشروع"
-        description="إدارة مشاريع البناء الخاصة بك، متابعة حزم العمل، واعتماد عروض المقاولين."
-        action={
-          <Link to={ROUTES.LANDOWNER_CREATE_PROJECT}>
-            <Button variant="primary">
-              <Plus className="w-4 h-4 ml-2" />
-              نشر مشروع جديد
-            </Button>
-          </Link>
-        }
-      />
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs text-gray-500 font-medium">إجمالي المشاريع</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">{projects.length}</div>
-            </div>
-            <div className="p-3 bg-brand-50 text-brand-600 rounded-lg">
-              <FolderKanban className="w-6 h-6" />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs text-gray-500 font-medium">مشاريع مفتوحة للعروض</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">
-                {projects.filter((p) => p.status === 'open_for_proposals').length}
-              </div>
-            </div>
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-xs text-gray-500 font-medium">مشاريع قيد التنفيذ</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">
-                {projects.filter((p) => ['assigned', 'in_progress'].includes(p.status)).length}
-              </div>
-            </div>
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-          </div>
-        </Card>
+    <div dir="rtl" className="space-y-6 text-right">
+      <div>
+        <p className="text-xs text-slate-600">مساحة المالك</p>
+        <h1 className="mt-2 text-3xl font-bold text-slate-900">لوحة التحكم</h1>
+        <p className="mt-2 text-slate-600">
+          أهلاً{profile?.full_name ? `، ${profile.full_name}` : ''}. خلّينا نتابع مشروعاتك.
+        </p>
       </div>
 
-      {/* Recent Projects List */}
-      <Card>
-        <CardHeader className="flex items-center justify-between">
-          <CardTitle>مشاريعي الحديثة</CardTitle>
-          <Link to={ROUTES.LANDOWNER_PROJECTS} className="text-xs text-brand-600 hover:underline">
-            عرض الكل
-          </Link>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex justify-center py-8">
-              <Spinner />
-            </div>
-          ) : projects.length === 0 ? (
-            <EmptyState
-              title="لم تقم بإضافة أي مشاريع بعد"
-              description="ابدأ بنشر مشروعك السكني الأول وقسمه إلى حزم عمل لتلقي عروض أسعار من مقاولين موثوقين."
-              action={
-                <Link to={ROUTES.LANDOWNER_CREATE_PROJECT}>
-                  <Button variant="primary" size="sm">
-                    إضافة مشروعك الآن
-                  </Button>
-                </Link>
-              }
-            />
-          ) : (
-            <div className="divide-y divide-gray-100">
-              {projects.map((proj) => (
-                <div key={proj.id} className="py-4 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-semibold text-gray-900">{proj.title}</h4>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {proj.city} • {proj.land_area_sqm} م² • الميزانية التقديرية:{' '}
-                      {formatCurrency(proj.estimated_budget)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium px-2 py-1 bg-gray-100 text-gray-700 rounded-md">
-                      {proj.status}
-                    </span>
-                    <Link to={`/landowner/projects/${proj.id}`}>
-                      <Button variant="outline" size="sm">
-                        التفاصيل
-                      </Button>
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {metrics.map((metric) => (
+          <Card key={metric.title} className="rounded-lg border-slate-200 px-5 py-4 shadow-none">
+            <p className="text-sm text-slate-900">{metric.title}</p>
+            <p className="mt-2 text-slate-600">{metric.value}</p>
+          </Card>
+        ))}
+      </div>
+
+      <section className="space-y-4 rounded-lg bg-white p-4 sm:p-6">
+        <h2 className="text-2xl font-bold text-slate-900">مشروعاتي</h2>
+
+        {projects.length === 0 ? (
+          <EmptyState
+            title="لم تقم بإضافة أي مشاريع بعد"
+            description="ابدأ بإنشاء أول مشروع ثم قسمه إلى حزم عمل."
+          />
+        ) : (
+          projects.map((project) => (
+            <article key={project.id} className="space-y-3 rounded-lg border border-slate-200 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xl font-bold text-slate-900">{project.title}</h3>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700">
+                  {projectStatusLabels[project.status] || project.status}
+                </span>
+              </div>
+              <p className="text-slate-600">
+                {project.city} • الميزانية:{' '}
+                {project.estimated_budget ? formatCurrency(project.estimated_budget) : 'غير محددة'}
+              </p>
+              <p className="text-sm text-slate-600">
+                حزم العمل: {project.packages.length} • العروض المستلمة: {getProposalsCount(project.packages)}
+              </p>
+              {project.packages.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {getStatusSummary(project.packages).map((item) => (
+                    <li key={item.status} className="rounded-lg border border-slate-200 px-3 py-1 text-xs text-slate-600">
+                      {packageStatusLabels[item.status]}: {item.count}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Link to={`/landowner/projects/${project.id}`} className={linkClass}>
+                فتح المشروع
+              </Link>
+            </article>
+          ))
+        )}
+      </section>
+
+      <Link to={ROUTES.LANDOWNER_CREATE_PROJECT} className={linkClass}>
+        إنشاء مشروع جديد
+      </Link>
     </div>
   );
 }
