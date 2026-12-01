@@ -5,13 +5,11 @@ import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
 import { EmptyState } from '../../components/common/EmptyState';
 import { useAuth } from '../../hooks/useAuth';
-import { projectService } from '../../services/api/projectService';
-import { packageService } from '../../services/api/packageService';
-import { executionService } from '../../services/api/executionService';
 import { parseSupabaseError } from '../../utils/errors';
-import { formatCurrency } from '../../utils/formatters';
+import { formatCurrency, formatDate } from '../../utils/formatters';
 import { ROUTES } from '../../constants/routes';
 import { projectStatusLabels, packageStatusLabels } from './statusLabels';
+import { getDashboardData } from './dashboardData';
 
 const linkClass = 'inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-blue-900 px-5 py-2 text-center text-base text-white hover:bg-blue-800 sm:w-56';
 
@@ -30,8 +28,7 @@ function getStatusSummary(packages) {
 
 export function LandownerDashboard() {
   const { profile } = useAuth();
-  const [projects, setProjects] = useState([]);
-  const [reviewCount, setReviewCount] = useState(0);
+  const [data, setData] = useState({ projects: [], reviews: [], changes: [], activities: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
@@ -42,21 +39,7 @@ export function LandownerDashboard() {
       setError('');
 
       try {
-        const myProjects = await projectService.getMyProjects();
-        const projectsWithPackages = await Promise.all(
-          myProjects.map(async (project) => {
-            const packages = await packageService.getPackagesByProject(project.id);
-            return { ...project, packages };
-          })
-        );
-        const executionPackages = await executionService.getMyExecutionPackages();
-        const projectIds = myProjects.map((project) => project.id);
-        const milestones = executionPackages
-          .filter((pkg) => projectIds.includes(pkg.project.id))
-          .flatMap((pkg) => pkg.milestones);
-
-        setProjects(projectsWithPackages);
-        setReviewCount(milestones.filter((item) => item.status === 'submitted_for_review').length);
+        setData(await getDashboardData());
       } catch (err) {
         setError(parseSupabaseError(err));
       } finally {
@@ -86,16 +69,21 @@ export function LandownerDashboard() {
     );
   }
 
+  const { projects, reviews, changes, activities } = data;
   const allPackages = projects.flatMap((project) => project.packages);
   const activeProjects = projects.filter(
     (project) => !['draft', 'completed', 'cancelled', 'closed'].includes(project.status)
   );
 
+  const featuredProject = activeProjects[0] || projects[0];
+  const review = reviews[0];
+  const change = changes[0];
+
   const metrics = [
     { title: 'مشروعات نشطة', value: activeProjects.length },
     { title: 'حزم مفتوحة', value: allPackages.filter((pkg) => pkg.status === 'open').length },
     { title: 'عروض مستلمة', value: getProposalsCount(allPackages) },
-    { title: 'مراحل بانتظار المراجعة', value: reviewCount },
+    { title: 'مراحل بانتظار المراجعة', value: reviews.length },
   ];
 
   return (
@@ -103,9 +91,6 @@ export function LandownerDashboard() {
       <div>
         <p className="text-xs text-slate-600">مساحة المالك</p>
         <h1 className="mt-2 text-3xl font-bold text-slate-900">لوحة التحكم</h1>
-        <p className="mt-2 text-slate-600">
-          أهلاً{profile?.full_name ? `، ${profile.full_name}` : ''}. خلّينا نتابع مشروعاتك.
-        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -116,6 +101,73 @@ export function LandownerDashboard() {
           </Card>
         ))}
       </div>
+
+      <section className="space-y-4 rounded-lg bg-white p-6">
+        <h2 className="text-2xl font-bold text-slate-900">
+          أهلاً{profile?.full_name ? `، ${profile.full_name}` : ''}. خلّينا نتابع مشروعك.
+        </h2>
+        {featuredProject && (
+          <>
+            <p className="text-xl font-bold text-slate-900">
+              {featuredProject.title} • {featuredProject.city}
+            </p>
+            <p className="text-slate-600">
+              {projectStatusLabels[featuredProject.status] || featuredProject.status}
+              {featuredProject.expected_completion_date &&
+                ` • مستهدف الانتهاء ${formatDate(featuredProject.expected_completion_date)}`}
+            </p>
+            <Link to={`/landowner/projects/${featuredProject.id}`} className={linkClass}>
+              متابعة المشروع
+            </Link>
+          </>
+        )}
+      </section>
+
+      {(change || review) && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {change && (
+            <section className="space-y-4 rounded-lg bg-white p-6">
+              <h2 className="text-xl font-bold text-slate-900">طلب تغيير بانتظار قرارك</h2>
+              <p className="text-slate-600">
+                {change.title} • التكلفة: {formatCurrency(change.cost_impact)} • المدة:{' '}
+                <span dir="ltr">{change.time_impact_days}</span> يوم
+              </p>
+              <Link to={`/landowner/projects/${change.projectId}`} className={linkClass}>
+                فتح مشروع الطلب
+              </Link>
+            </section>
+          )}
+          {review && (
+            <section className="space-y-4 rounded-lg bg-white p-6">
+              <h2 className="text-xl font-bold text-slate-900">مرحلة جاهزة للمراجعة</h2>
+              <p className="text-slate-600">
+                {review.title} • {review.packageTitle}
+              </p>
+              <Link to={`/execution/packages/${review.packageId}`} className={linkClass}>
+                مراجعة المرحلة
+              </Link>
+            </section>
+          )}
+        </div>
+      )}
+
+      <section className="space-y-4 rounded-lg bg-white p-6">
+        <h2 className="text-2xl font-bold text-slate-900">آخر النشاط</h2>
+        {activities.length === 0 ? (
+          <p className="text-slate-600">لا يوجد نشاط حتى الآن.</p>
+        ) : (
+          <ul className="space-y-4">
+            {activities.map((activity) => (
+              <li key={activity.id} className="space-y-2 rounded-lg border border-slate-200 px-5 py-4">
+                <h3 className="text-xl font-bold text-slate-900">{activity.title}</h3>
+                <p className="text-slate-600">
+                  {formatDate(activity.date)} • {activity.packageTitle}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="space-y-4 rounded-lg bg-white p-4 sm:p-6">
         <h2 className="text-2xl font-bold text-slate-900">مشروعاتي</h2>
