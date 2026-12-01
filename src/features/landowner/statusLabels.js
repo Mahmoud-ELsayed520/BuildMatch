@@ -21,3 +21,12 @@ export const packageStatusLabels = {
   cancelled: 'ملغاة',
   closed: 'مغلقة',
 };
+
+export const proposalStatusLabels = {
+  draft: 'مسودة',
+  submitted: 'مقدم',
+  accepted: 'مقبول',
+  rejected: 'مرفوض',
+  withdrawn: 'مسحوب',
+  closed: 'مغلق',
+};
