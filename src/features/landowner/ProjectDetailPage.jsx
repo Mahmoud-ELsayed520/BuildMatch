@@ -15,6 +15,7 @@ import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { useNotification } from '../../context/NotificationContext';
 import { Plus, Layers, CheckCircle } from 'lucide-react';
+import { projectStatusLabels } from './statusLabels';
 
 const emptyPackage = {
   title: '', category: '', description: '', scope_of_work: '',
@@ -53,6 +54,24 @@ export function ProjectDetailPage() {
   const [submissionError, setSubmissionError] = useState('');
   const [savingPackage, setSavingPackage] = useState(false);
   const { showNotification } = useNotification();
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState('');
+
+  const publishProject = async () => {
+    if (!window.confirm('هل تريد نشر المشروع؟ لن تتمكن من تعديل بياناته من هنا بعد النشر.')) return;
+    setPublishing(true);
+    setPublishError('');
+
+    try {
+      const published = await projectService.publishProject(project.id);
+      setProject((current) => ({ ...current, status: published.status }));
+      showNotification('تم نشر المشروع بنجاح.', 'success');
+    } catch (err) {
+      setPublishError(parseSupabaseError(err));
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const closePackageModal = useCallback(() => {
     if (savingPackage) return;
@@ -150,22 +169,29 @@ export function ProjectDetailPage() {
         description={`الموقع: ${project.city} ${project.district ? '• ' + project.district : ''}`}
         action={
           <div className="flex gap-2">
-            <Badge variant="brand">{project.status}</Badge>
+            <Badge variant="brand">{projectStatusLabels[project.status] || project.status}</Badge>
             {project.status === 'draft' && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={async () => {
-                  await projectService.publishProject(project.id);
-                  setProject((prev) => ({ ...prev, status: 'open_for_proposals' }));
-                }}
-              >
-                نشر المشروع وتلقي العروض
-              </Button>
+              <>
+                <Link
+                  to={`/landowner/projects/${project.id}/edit`}
+                  className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  تعديل المشروع
+                </Link>
+                <Button variant="primary" size="sm" loading={publishing} onClick={publishProject}>
+                  نشر المشروع وتلقي العروض
+                </Button>
+              </>
             )}
           </div>
         }
       />
+
+      {publishError && (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {publishError}
+        </p>
+      )}
 
       {/* Project Overview Details */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
