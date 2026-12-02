@@ -10,6 +10,7 @@ import { formatCurrency, formatArea } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
 import { useNotification } from '../../context/NotificationContext';
 import { WorkPackages } from './WorkPackages';
+import { editableProjectStatuses } from './projectEditRules';
 import { projectStatusLabels } from './statusLabels';
 
 export function ProjectDetailPage() {
@@ -22,7 +23,7 @@ export function ProjectDetailPage() {
   const [publishError, setPublishError] = useState('');
 
   const publishProject = async () => {
-    if (!window.confirm('هل تريد نشر المشروع؟ لن تتمكن من تعديل بياناته من هنا بعد النشر.')) return;
+    if (!window.confirm('هل تريد نشر المشروع؟ بعد النشر لن تتمكن من تعديل نوع البناء والمساحة وعدد الأدوار والميزانية.')) return;
     setPublishing(true);
     setPublishError('');
 
@@ -31,7 +32,11 @@ export function ProjectDetailPage() {
       setProject((current) => ({ ...current, status: published.status }));
       showNotification('تم نشر المشروع بنجاح.', 'success');
     } catch (err) {
-      setPublishError(parseSupabaseError(err));
+      setPublishError(
+        err?.code === '23514'
+          ? 'لا يمكن نشر المشروع. تأكد أن المشروع مسودة وأن به حزمة عمل واحدة على الأقل.'
+          : parseSupabaseError(err)
+      );
     } finally {
       setPublishing(false);
     }
@@ -75,18 +80,18 @@ export function ProjectDetailPage() {
         action={
           <div className="flex gap-2">
             <Badge variant="brand">{projectStatusLabels[project.status] || project.status}</Badge>
+            {editableProjectStatuses.includes(project.status) && (
+              <Link
+                to={`/landowner/projects/${project.id}/edit`}
+                className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                تعديل المشروع
+              </Link>
+            )}
             {project.status === 'draft' && (
-              <>
-                <Link
-                  to={`/landowner/projects/${project.id}/edit`}
-                  className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  تعديل المشروع
-                </Link>
-                <Button variant="primary" size="sm" loading={publishing} onClick={publishProject}>
-                  نشر المشروع وتلقي العروض
-                </Button>
-              </>
+              <Button variant="primary" size="sm" loading={publishing} onClick={publishProject}>
+                نشر المشروع وتلقي العروض
+              </Button>
             )}
           </div>
         }

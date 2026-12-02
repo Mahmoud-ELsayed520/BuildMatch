@@ -140,10 +140,30 @@ describe('landowner project pages', () => {
     );
   });
 
-  it('blocks editing a published project', async () => {
+  it('edits a published project without the fields that affect proposals', async () => {
     projectService.getProjectById.mockResolvedValue({ ...draft, status: 'open_for_proposals' });
+    projectService.updateProject.mockResolvedValue(draft);
     renderEdit();
-    expect(await screen.findByText('يمكن تعديل المشروع وهو مسودة فقط.')).toBeTruthy();
+    expect((await screen.findByLabelText('اسم المشروع *')).value).toBe(draft.title);
+    expect(screen.queryByLabelText('نوع البناء *')).toBeNull();
+    fireEvent.click(screen.getByText('متابعة'));
+    expect(await screen.findByText('المدينة *')).toBeTruthy();
+    expect(screen.queryByLabelText('مساحة الأرض (م²) *')).toBeNull();
+    expect(screen.queryByLabelText('عدد الأدوار *')).toBeNull();
+    fireEvent.click(screen.getByText('حفظ التعديلات'));
+    await waitFor(() => expect(projectService.updateProject).toHaveBeenCalled());
+    const [, payload] = projectService.updateProject.mock.calls[0];
+    expect(payload).not.toHaveProperty('construction_type');
+    expect(payload).not.toHaveProperty('land_area_sqm');
+    expect(payload).not.toHaveProperty('floors_count');
+    expect(payload).not.toHaveProperty('estimated_budget');
+    expect(payload.title).toBe(draft.title);
+  });
+
+  it('blocks editing a project that is no longer editable', async () => {
+    projectService.getProjectById.mockResolvedValue({ ...draft, status: 'assigned' });
+    renderEdit();
+    expect(await screen.findByText('لا يمكن تعديل المشروع في حالته الحالية.')).toBeTruthy();
     expect(screen.queryByLabelText('اسم المشروع *')).toBeNull();
   });
 
@@ -167,8 +187,15 @@ describe('landowner project pages', () => {
     projectService.publishProject.mockRejectedValue({ code: '23514' });
     renderDetails();
     fireEvent.click(await screen.findByText('نشر المشروع وتلقي العروض'));
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(await screen.findByText(/حزمة عمل واحدة على الأقل/)).toBeTruthy();
     expect(screen.getByText('مسودة')).toBeTruthy();
     expect(showNotification).not.toHaveBeenCalled();
+  });
+
+  it('shows the edit link without the publish button for an open project', async () => {
+    projectService.getProjectById.mockResolvedValue({ ...draft, status: 'open_for_proposals' });
+    renderDetails();
+    expect(await screen.findByText('تعديل المشروع')).toBeTruthy();
+    expect(screen.queryByText('نشر المشروع وتلقي العروض')).toBeNull();
   });
 });

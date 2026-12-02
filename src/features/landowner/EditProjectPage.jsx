@@ -8,6 +8,7 @@ import { projectService } from '../../services/api/projectService';
 import { parseSupabaseError } from '../../utils/errors';
 import { ROUTES } from '../../constants/routes';
 import { ProjectForm } from './ProjectForm';
+import { editableProjectStatuses, fieldsLockedAfterPublish } from './projectEditRules';
 
 function getFormValues(project) {
   return {
@@ -78,11 +79,11 @@ export function EditProjectPage() {
 
   const isOwner = project.owner_id === profile?.id;
 
-  if (!isOwner || project.status !== 'draft') {
+  if (!isOwner || !editableProjectStatuses.includes(project.status)) {
     return (
       <div dir="rtl" role="alert" className="space-y-4 rounded-lg bg-white p-6 text-center">
         <p className="text-slate-900">
-          {isOwner ? 'يمكن تعديل المشروع وهو مسودة فقط.' : 'غير مسموح لك بتعديل هذا المشروع.'}
+          {isOwner ? 'لا يمكن تعديل المشروع في حالته الحالية.' : 'غير مسموح لك بتعديل هذا المشروع.'}
         </p>
         <Link to={ROUTES.LANDOWNER_DASHBOARD} className="inline-block text-blue-900 underline">
           الرجوع للوحة التحكم
@@ -100,6 +101,7 @@ export function EditProjectPage() {
       <ProjectForm
         defaultValues={getFormValues(project)}
         submitLabel="حفظ التعديلات"
+        lockedFields={project.status === 'draft' ? [] : fieldsLockedAfterPublish}
         onSave={updateProject}
         onCancel={() => navigate(`/landowner/projects/${projectId}`)}
       />
