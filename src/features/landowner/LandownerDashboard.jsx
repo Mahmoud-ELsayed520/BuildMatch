@@ -132,8 +132,8 @@ export function LandownerDashboard() {
                 {change.title} • التكلفة: {formatCurrency(change.cost_impact)} • المدة:{' '}
                 <span dir="ltr">{change.time_impact_days}</span> يوم
               </p>
-              <Link to={`/landowner/projects/${change.projectId}`} className={linkClass}>
-                فتح مشروع الطلب
+              <Link to={`/landowner/packages/${change.package_id}`} className={linkClass}>
+                مراجعة طلب التغيير
               </Link>
             </section>
           )}

@@ -30,3 +30,11 @@ export const proposalStatusLabels = {
   withdrawn: 'مسحوب',
   closed: 'مغلق',
 };
+
+export const changeRequestStatusLabels = {
+  draft: 'مسودة',
+  submitted: 'بانتظار قرارك',
+  approved: 'تمت الموافقة',
+  rejected: 'مرفوض',
+  cancelled: 'ملغي',
+};

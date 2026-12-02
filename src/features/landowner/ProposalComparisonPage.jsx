@@ -9,6 +9,7 @@ import { packageService } from '../../services/api/packageService';
 import { proposalService } from '../../services/api/proposalService';
 import { formatCurrency } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
+import { ChangeRequests } from './ChangeRequests';
 import { ConfirmSelectionModal } from './ConfirmSelectionModal';
 import { ProposalComparisonTable } from './ProposalComparisonTable';
 import { packageStatusLabels } from './statusLabels';
@@ -185,6 +186,8 @@ export function ProposalComparisonPage() {
           />
         </>
       )}
+
+      {isAssigned && <ChangeRequests packageId={packageId} onDecided={refreshData} />}
 
       {confirmTarget && (
         <ConfirmSelectionModal

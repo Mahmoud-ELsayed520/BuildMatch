@@ -5,12 +5,17 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ProposalComparisonPage } from './ProposalComparisonPage';
 import { packageService } from '../../services/api/packageService';
 import { proposalService } from '../../services/api/proposalService';
+import { executionService } from '../../services/api/executionService';
 
 vi.mock('../../services/api/packageService', () => ({
   packageService: { getPackageById: vi.fn() },
 }));
 vi.mock('../../services/api/proposalService', () => ({
   proposalService: { getProposalsForPackage: vi.fn(), selectContractorProposal: vi.fn() },
+}));
+
+vi.mock('../../services/api/executionService', () => ({
+  executionService: { getChangeRequests: vi.fn(), decideChangeRequest: vi.fn() },
 }));
 
 const pkg = {
@@ -56,6 +61,7 @@ describe('ProposalComparisonPage', () => {
     vi.resetAllMocks();
     packageService.getPackageById.mockResolvedValue(pkg);
     proposalService.getProposalsForPackage.mockResolvedValue(proposals);
+    executionService.getChangeRequests.mockResolvedValue([]);
   });
 
   afterEach(() => {
