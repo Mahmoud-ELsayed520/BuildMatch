@@ -79,6 +79,14 @@ describe('LandownerDashboard', () => {
     expect(executionService.getMilestones).toHaveBeenCalledWith('b');
   });
 
+  it('links to all projects only when there are more than three', async () => {
+    projectService.getMyProjects.mockResolvedValue([1, 2, 3, 4].map((id) => ({ ...project, id: String(id), title: `مشروع ${id}` })));
+    renderPage();
+    expect(await screen.findByText('مشروع 1')).toBeTruthy();
+    expect(screen.queryByText('مشروع 4')).toBeNull();
+    expect(screen.getByText('عرض كل المشاريع')).toBeTruthy();
+  });
+
   it('shows the empty state', async () => {
     projectService.getMyProjects.mockResolvedValue([]);
     renderPage();

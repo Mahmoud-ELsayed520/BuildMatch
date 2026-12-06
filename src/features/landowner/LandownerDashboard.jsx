@@ -76,6 +76,7 @@ export function LandownerDashboard() {
     (project) => !['draft', 'completed', 'cancelled', 'closed'].includes(project.status)
   );
 
+  const recentProjects = projects.slice(0, 3);
   const featuredProject = activeProjects[0] || projects[0];
   const review = reviews[0];
   const change = changes[0];
@@ -171,7 +172,14 @@ export function LandownerDashboard() {
       </section>
 
       <section className="space-y-4 rounded-lg bg-white p-4 sm:p-6">
-        <h2 className="text-2xl font-bold text-slate-900">مشروعاتي</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-bold text-slate-900">أحدث مشروعاتي</h2>
+          {projects.length > recentProjects.length && (
+            <Link to={ROUTES.LANDOWNER_PROJECTS} className="text-sm font-bold text-blue-900 hover:underline">
+              عرض كل المشاريع
+            </Link>
+          )}
+        </div>
 
         {projects.length === 0 ? (
           <EmptyState
@@ -179,7 +187,7 @@ export function LandownerDashboard() {
             description="ابدأ بإنشاء أول مشروع ثم قسمه إلى حزم عمل."
           />
         ) : (
-          projects.map((project) => (
+          recentProjects.map((project) => (
             <article key={project.id} className="space-y-3 rounded-lg border border-slate-200 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xl font-bold text-slate-900">{project.title}</h3>
