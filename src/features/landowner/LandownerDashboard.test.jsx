@@ -49,7 +49,7 @@ describe('LandownerDashboard', () => {
       { id: 'm1', title: 'القواعد', status: 'submitted_for_review', progress_updates: [] },
     ]);
     executionService.getChangeRequests.mockResolvedValue([
-      { id: 'c1', title: 'زيادة حديد', status: 'submitted', cost_impact: 50000, time_impact_days: 7, created_at: '2026-11-25' },
+      { id: 'c1', package_id: 'b', title: 'زيادة حديد', status: 'submitted', cost_impact: 50000, time_impact_days: 7, created_at: '2026-11-25' },
     ]);
   });
 

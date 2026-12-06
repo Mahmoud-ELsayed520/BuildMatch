@@ -173,20 +173,30 @@ describe('landowner project pages', () => {
     expect(await screen.findByText('غير مسموح لك بتعديل هذا المشروع.')).toBeTruthy();
   });
 
+  it('asks for confirmation before publishing', async () => {
+    renderDetails();
+    fireEvent.click(await screen.findByText('نشر المشروع وتلقي العروض'));
+    expect(await screen.findByText('تأكيد النشر')).toBeTruthy();
+    expect(projectService.publishProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('إلغاء'));
+    expect(screen.queryByText('تأكيد النشر')).toBeNull();
+    expect(projectService.publishProject).not.toHaveBeenCalled();
+  });
+
   it('publishes only after the service confirms', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     projectService.publishProject.mockResolvedValue({ status: 'open_for_proposals' });
     renderDetails();
     fireEvent.click(await screen.findByText('نشر المشروع وتلقي العروض'));
+    fireEvent.click(await screen.findByText('تأكيد النشر'));
     expect(await screen.findByText('مفتوح للعروض')).toBeTruthy();
     expect(showNotification).toHaveBeenCalledWith('تم نشر المشروع بنجاح.', 'success');
   });
 
   it('keeps the draft when publishing fails', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     projectService.publishProject.mockRejectedValue({ code: '23514' });
     renderDetails();
     fireEvent.click(await screen.findByText('نشر المشروع وتلقي العروض'));
+    fireEvent.click(await screen.findByText('تأكيد النشر'));
     expect(await screen.findByText(/حزمة عمل واحدة على الأقل/)).toBeTruthy();
     expect(screen.getByText('مسودة')).toBeTruthy();
     expect(showNotification).not.toHaveBeenCalled();

@@ -10,7 +10,9 @@ import { useNotification } from '../../context/NotificationContext';
 import { packageService } from '../../services/api/packageService';
 import { formatCurrency } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
+import { ConfirmDialog } from './ConfirmDialog';
 import { PackageFormModal } from './PackageFormModal';
+import { packagePath } from './landownerPaths';
 import { packageCategoryLabels } from './packageFormSchema';
 import { packageStatusLabels } from './statusLabels';
 
@@ -20,6 +22,7 @@ export function WorkPackages({ projectId }) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [modal, setModal] = useState(null);
+  const [confirmTarget, setConfirmTarget] = useState(null);
   const [publishingId, setPublishingId] = useState(null);
   const [publishError, setPublishError] = useState('');
 
@@ -56,9 +59,18 @@ export function WorkPackages({ projectId }) {
     setModal(null);
   };
 
-  const publishPackage = async (pkg) => {
+  const openPublishConfirmation = (pkg) => {
+    setPublishError('');
+    setConfirmTarget(pkg);
+  };
+
+  const closePublishConfirmation = () => {
+    if (!publishingId) setConfirmTarget(null);
+  };
+
+  const publishPackage = async () => {
     if (publishingId) return;
-    if (!window.confirm('هل تريد نشر هذه الحزمة؟ لن تتمكن من تعديلها بعد النشر.')) return;
+    const pkg = confirmTarget;
 
     setPublishingId(pkg.id);
     setPublishError('');
@@ -66,6 +78,7 @@ export function WorkPackages({ projectId }) {
     try {
       const published = await packageService.publishPackage(pkg.id);
       setPackages((current) => current.map((item) => (item.id === pkg.id ? { ...item, status: published.status } : item)));
+      setConfirmTarget(null);
       showNotification('تم نشر الحزمة بنجاح.', 'success');
     } catch (err) {
       setPublishError(parseSupabaseError(err));
@@ -87,12 +100,6 @@ export function WorkPackages({ projectId }) {
         </Button>
       </CardHeader>
       <CardContent>
-        {publishError && (
-          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            {publishError}
-          </p>
-        )}
-
         {loading && (
           <div className="flex justify-center py-8">
             <Spinner />
@@ -153,15 +160,13 @@ export function WorkPackages({ projectId }) {
                       </Button>
                       <Button
                         size="sm"
-                        loading={publishingId === pkg.id}
-                        disabled={Boolean(publishingId)}
-                        onClick={() => publishPackage(pkg)}
+                        onClick={() => openPublishConfirmation(pkg)}
                       >
                         نشر الحزمة
                       </Button>
                     </>
                   ) : (
-                    <Link to={`/landowner/packages/${pkg.id}`}>
+                    <Link to={packagePath(pkg.id)}>
                       <Button size="sm">مقارنة العروض ({pkg.proposals?.[0]?.count || 0})</Button>
                     </Link>
                   )}
@@ -171,6 +176,18 @@ export function WorkPackages({ projectId }) {
           </div>
         )}
       </CardContent>
+
+      {confirmTarget && (
+        <ConfirmDialog
+          title="نشر حزمة العمل"
+          message={`هل تريد نشر حزمة "${confirmTarget.title}"؟ لن تتمكن من تعديلها بعد النشر.`}
+          confirmLabel="تأكيد النشر"
+          busy={Boolean(publishingId)}
+          error={publishError}
+          onConfirm={publishPackage}
+          onCancel={closePublishConfirmation}
+        />
+      )}
 
       {modal && <PackageFormModal pkg={modal.pkg} onClose={() => setModal(null)} onSave={savePackage} />}
     </Card>

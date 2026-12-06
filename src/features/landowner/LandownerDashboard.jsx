@@ -10,6 +10,7 @@ import { formatCurrency, formatDate } from '../../utils/formatters';
 import { ROUTES } from '../../constants/routes';
 import { projectStatusLabels, packageStatusLabels } from './statusLabels';
 import { getDashboardData } from './dashboardData';
+import { executionPath, packagePath, projectPath } from './landownerPaths';
 
 const linkClass = 'inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-blue-900 px-5 py-2 text-center text-base text-white hover:bg-blue-800 sm:w-56';
 
@@ -116,7 +117,7 @@ export function LandownerDashboard() {
               {featuredProject.expected_completion_date &&
                 ` • مستهدف الانتهاء ${formatDate(featuredProject.expected_completion_date)}`}
             </p>
-            <Link to={`/landowner/projects/${featuredProject.id}`} className={linkClass}>
+            <Link to={projectPath(featuredProject.id)} className={linkClass}>
               متابعة المشروع
             </Link>
           </>
@@ -132,7 +133,7 @@ export function LandownerDashboard() {
                 {change.title} • التكلفة: {formatCurrency(change.cost_impact)} • المدة:{' '}
                 <span dir="ltr">{change.time_impact_days}</span> يوم
               </p>
-              <Link to={`/landowner/packages/${change.package_id}`} className={linkClass}>
+              <Link to={packagePath(change.package_id)} className={linkClass}>
                 مراجعة طلب التغيير
               </Link>
             </section>
@@ -143,7 +144,7 @@ export function LandownerDashboard() {
               <p className="text-slate-600">
                 {review.title} • {review.packageTitle}
               </p>
-              <Link to={`/execution/packages/${review.packageId}`} className={linkClass}>
+              <Link to={executionPath(review.packageId)} className={linkClass}>
                 مراجعة المرحلة
               </Link>
             </section>
@@ -202,7 +203,7 @@ export function LandownerDashboard() {
                   ))}
                 </ul>
               )}
-              <Link to={`/landowner/projects/${project.id}`} className={linkClass}>
+              <Link to={projectPath(project.id)} className={linkClass}>
                 فتح المشروع
               </Link>
             </article>

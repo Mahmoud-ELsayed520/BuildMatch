@@ -8,6 +8,7 @@ import { projectService } from '../../services/api/projectService';
 import { parseSupabaseError } from '../../utils/errors';
 import { ROUTES } from '../../constants/routes';
 import { ProjectForm } from './ProjectForm';
+import { projectPath } from './landownerPaths';
 import { editableProjectStatuses, fieldsLockedAfterPublish } from './projectEditRules';
 
 function getFormValues(project) {
@@ -55,7 +56,7 @@ export function EditProjectPage() {
   const updateProject = async (formData) => {
     await projectService.updateProject(projectId, formData);
     showNotification('تم حفظ التعديلات.', 'success');
-    navigate(`/landowner/projects/${projectId}`);
+    navigate(projectPath(projectId));
   };
 
   if (loading) {
@@ -103,7 +104,7 @@ export function EditProjectPage() {
         submitLabel="حفظ التعديلات"
         lockedFields={project.status === 'draft' ? [] : fieldsLockedAfterPublish}
         onSave={updateProject}
-        onCancel={() => navigate(`/landowner/projects/${projectId}`)}
+        onCancel={() => navigate(projectPath(projectId))}
       />
     </div>
   );

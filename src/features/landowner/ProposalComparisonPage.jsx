@@ -12,6 +12,7 @@ import { parseSupabaseError } from '../../utils/errors';
 import { ChangeRequests } from './ChangeRequests';
 import { ConfirmSelectionModal } from './ConfirmSelectionModal';
 import { ProposalComparisonTable } from './ProposalComparisonTable';
+import { executionPath } from './landownerPaths';
 import { packageStatusLabels } from './statusLabels';
 
 const selectionErrors = [
@@ -152,7 +153,7 @@ export function ProposalComparisonPage() {
         <div role="status" className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
           <p className="font-bold">تمت الترسية بنجاح على {awardedName}.</p>
           {refreshFailed && <p>تعذر تحديث القائمة، أعد تحميل الصفحة لرؤية الحالة الجديدة.</p>}
-          <Link to={`/execution/packages/${packageId}`} className="inline-block font-medium text-blue-900 underline">
+          <Link to={executionPath(packageId)} className="inline-block font-medium text-blue-900 underline">
             فتح مساحة التنفيذ
           </Link>
         </div>

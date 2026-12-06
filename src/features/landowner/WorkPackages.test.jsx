@@ -118,10 +118,10 @@ describe('WorkPackages', () => {
   });
 
   it('publishes a package only after the service confirms', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     packageService.publishPackage.mockResolvedValue({ ...draftPackage, status: 'open' });
     renderPackages();
     fireEvent.click(await screen.findByText('نشر الحزمة'));
+    fireEvent.click(await screen.findByText('تأكيد النشر'));
 
     await waitFor(() => expect(screen.queryByText('نشر الحزمة')).toBeNull());
     expect(packageService.publishPackage).toHaveBeenCalledWith('p1');
@@ -129,20 +129,21 @@ describe('WorkPackages', () => {
   });
 
   it('keeps the draft when publishing fails', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     packageService.publishPackage.mockRejectedValue({ code: '23514' });
     renderPackages();
     fireEvent.click(await screen.findByText('نشر الحزمة'));
+    fireEvent.click(await screen.findByText('تأكيد النشر'));
 
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText('نشر الحزمة')).toBeTruthy();
+    expect(screen.getByText('تأكيد النشر').closest('button').disabled).toBe(false);
     expect(showNotification).not.toHaveBeenCalled();
   });
 
   it('does not publish when the owner cancels the confirmation', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderPackages();
     fireEvent.click(await screen.findByText('نشر الحزمة'));
+    fireEvent.click(await screen.findByText('إلغاء'));
+    expect(screen.queryByText('تأكيد النشر')).toBeNull();
     expect(packageService.publishPackage).not.toHaveBeenCalled();
   });
 

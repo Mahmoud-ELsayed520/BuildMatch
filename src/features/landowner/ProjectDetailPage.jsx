@@ -9,7 +9,9 @@ import { projectService } from '../../services/api/projectService';
 import { formatCurrency, formatArea } from '../../utils/formatters';
 import { parseSupabaseError } from '../../utils/errors';
 import { useNotification } from '../../context/NotificationContext';
+import { ConfirmDialog } from './ConfirmDialog';
 import { WorkPackages } from './WorkPackages';
+import { projectEditPath } from './landownerPaths';
 import { editableProjectStatuses } from './projectEditRules';
 import { projectStatusLabels } from './statusLabels';
 
@@ -21,15 +23,21 @@ export function ProjectDetailPage() {
   const { showNotification } = useNotification();
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState('');
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
+
+  const closePublishConfirmation = () => {
+    if (!publishing) setConfirmingPublish(false);
+  };
 
   const publishProject = async () => {
-    if (!window.confirm('هل تريد نشر المشروع؟ بعد النشر لن تتمكن من تعديل نوع البناء والمساحة وعدد الأدوار والميزانية.')) return;
+    if (publishing) return;
     setPublishing(true);
     setPublishError('');
 
     try {
       const published = await projectService.publishProject(project.id);
       setProject((current) => ({ ...current, status: published.status }));
+      setConfirmingPublish(false);
       showNotification('تم نشر المشروع بنجاح.', 'success');
     } catch (err) {
       setPublishError(
@@ -82,14 +90,21 @@ export function ProjectDetailPage() {
             <Badge variant="brand">{projectStatusLabels[project.status] || project.status}</Badge>
             {editableProjectStatuses.includes(project.status) && (
               <Link
-                to={`/landowner/projects/${project.id}/edit`}
+                to={projectEditPath(project.id)}
                 className="inline-flex items-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
               >
                 تعديل المشروع
               </Link>
             )}
             {project.status === 'draft' && (
-              <Button variant="primary" size="sm" loading={publishing} onClick={publishProject}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setPublishError('');
+                  setConfirmingPublish(true);
+                }}
+              >
                 نشر المشروع وتلقي العروض
               </Button>
             )}
@@ -97,10 +112,16 @@ export function ProjectDetailPage() {
         }
       />
 
-      {publishError && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {publishError}
-        </p>
+      {confirmingPublish && (
+        <ConfirmDialog
+          title="نشر المشروع"
+          message="هل تريد نشر المشروع؟ بعد النشر لن تتمكن من تعديل نوع البناء والمساحة وعدد الأدوار والميزانية."
+          confirmLabel="تأكيد النشر"
+          busy={publishing}
+          error={publishError}
+          onConfirm={publishProject}
+          onCancel={closePublishConfirmation}
+        />
       )}
 
       {/* Project Overview Details */}

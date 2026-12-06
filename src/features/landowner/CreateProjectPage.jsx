@@ -4,6 +4,7 @@ import { useNotification } from '../../context/NotificationContext';
 import { projectService } from '../../services/api/projectService';
 import { ROUTES } from '../../constants/routes';
 import { ProjectForm } from './ProjectForm';
+import { projectPath } from './landownerPaths';
 
 const emptyProject = {
   title: '',
@@ -25,7 +26,7 @@ export function CreateProjectPage() {
   const createProject = async (formData) => {
     const project = await projectService.createProject(formData);
     showNotification('تم حفظ المشروع كمسودة.', 'success');
-    navigate(`/landowner/projects/${project.id}`);
+    navigate(projectPath(project.id));
   };
 
   return (
