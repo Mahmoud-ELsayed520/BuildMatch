@@ -124,7 +124,6 @@ export function ProjectDetailPage() {
         />
       )}
 
-      {/* Project Overview Details */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="p-4">
           <div className="text-xs text-gray-500 font-medium">مساحة الأرض</div>
@@ -150,7 +149,6 @@ export function ProjectDetailPage() {
         </Card>
       </div>
 
-      {/* Project Description */}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">الوصف والاشتراطات الهندسية</CardTitle>
