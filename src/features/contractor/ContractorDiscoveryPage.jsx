@@ -29,7 +29,6 @@ import {
 const ACTIVE_PROPOSAL_STATUSES = ['draft', 'submitted', 'accepted'];
 const selectClass = 'w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500';
 
-/** BM-016: browse open work packages, search/filter, view details and start a proposal. */
 export function ContractorDiscoveryPage() {
   const { user, isContractor } = useAuth();
   const [items, setItems] = useState([]);

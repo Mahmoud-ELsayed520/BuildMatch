@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { calcBoqTotal, MAX_BOQ_ITEMS } from './proposalBoq';
 
-// Empty inputs must fail instead of silently becoming 0 (Number('') === 0).
 const requiredNumber = (message) =>
   z.preprocess((value) => (value === '' || value === null ? undefined : value), z.coerce.number({ invalid_type_error: message, required_error: message }));
 

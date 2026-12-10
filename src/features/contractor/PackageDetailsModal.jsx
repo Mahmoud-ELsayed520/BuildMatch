@@ -17,10 +17,6 @@ function Field({ label, children }) {
   );
 }
 
-/**
- * BM-016: package details. `applyState` is one of: 'hidden' (not a contractor), 'ready',
- * 'unverified' (account not approved yet) or 'already' (active proposal exists).
- */
 export function PackageDetailsModal({ item, isOpen, onClose, applyState, onApply }) {
   if (!item) return null;
   const { project } = item;

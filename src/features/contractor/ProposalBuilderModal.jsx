@@ -40,10 +40,6 @@ function FormTextArea({ id, label, helperText, error, rows = 3, placeholder, reg
   );
 }
 
-/**
- * BM-017: structured proposal with a BOQ. Only approved contractors see the form.
- * Saving goes through proposalService.submitProposalWithBoq (one atomic call, added by the Project Leader).
- */
 export function ProposalBuilderModal({ isOpen, onClose, packageId, onSubmitted }) {
   const { user } = useAuth();
   const { showNotification } = useNotification();

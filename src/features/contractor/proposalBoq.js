@@ -1,6 +1,5 @@
 import { parseSupabaseError } from '../../utils/errors';
 
-// BOQ units shown in the editor (proposal_items.unit is free text in the database).
 export const BOQ_UNITS = ['م²', 'م³', 'متر طولي', 'طن', 'كجم', 'قطعة', 'نقطة', 'يوم', 'مقطوعية'];
 
 export const MAX_BOQ_ITEMS = 100;
