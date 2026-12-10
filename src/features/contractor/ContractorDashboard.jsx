@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/common/EmptyState';
 import { Spinner } from '../../components/ui/Spinner';
 import { proposalService } from '../../services/api/proposalService';
 import { ROUTES } from '../../constants/routes';
 import { Search, FileText, CheckCircle2, Clock } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
+import { ContractorProposalsPage } from './ContractorProposalsPage';
+import { getProposalStatusUi } from './proposalStatus';
 
-export function ContractorDashboard() {
+function ContractorOverview() {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -88,8 +91,13 @@ export function ContractorDashboard() {
 
       {/* Proposals List */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex justify-between items-center">
           <CardTitle>أحدث العروض المقدمة</CardTitle>
+          {proposals.length > 0 && (
+            <Link to={ROUTES.CONTRACTOR_PROPOSALS}>
+              <Button variant="outline" size="sm">إدارة عروضي</Button>
+            </Link>
+          )}
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -110,26 +118,37 @@ export function ContractorDashboard() {
             />
           ) : (
             <div className="divide-y divide-gray-100">
-              {proposals.map((prop) => (
-                <div key={prop.id} className="py-4 flex items-center justify-between">
-                  <div>
-                    <h4 className="text-sm font-semibold text-gray-900">
-                      {prop.package?.title || 'حزمة عمل'}
-                    </h4>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      القيمة: {formatCurrency(prop.total_price)} • المدة المقترحة:{' '}
-                      {prop.proposed_duration_days} يوم
-                    </p>
+              {proposals.slice(0, 5).map((prop) => {
+                const status = getProposalStatusUi(prop.status);
+                return (
+                  <div key={prop.id} className="py-4 flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-semibold text-gray-900">
+                        {prop.package?.title || 'حزمة عمل'}
+                      </h4>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        القيمة: {formatCurrency(prop.total_price)} • المدة المقترحة:{' '}
+                        {prop.proposed_duration_days} يوم
+                      </p>
+                    </div>
+                    <Badge variant={status.variant}>{status.label}</Badge>
                   </div>
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">
-                    {prop.status}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
       </Card>
     </div>
   );
+}
+
+/**
+ * The router currently mounts this component for both /contractor and /contractor/proposals,
+ * so the proposals page is chosen here by path until the Project Leader points that route at
+ * ContractorProposalsPage directly.
+ */
+export function ContractorDashboard() {
+  const { pathname } = useLocation();
+  return pathname === ROUTES.CONTRACTOR_PROPOSALS ? <ContractorProposalsPage /> : <ContractorOverview />;
 }
