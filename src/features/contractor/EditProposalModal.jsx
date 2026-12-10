@@ -28,10 +28,6 @@ function FormTextArea({ id, label, error, rows = 3, registration }) {
   );
 }
 
-/**
- * BM-018: edit a proposal that is still draft/submitted. The parent mounts it with key={proposal.id}
- * only for editable proposals; the database re-checks the status (RLS) on save.
- */
 export function EditProposalModal({ proposal, onClose, onSaved, onStale }) {
   const { showNotification } = useNotification();
   const [serverError, setServerError] = useState('');

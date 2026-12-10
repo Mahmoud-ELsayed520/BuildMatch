@@ -8,7 +8,6 @@ import { BOQ_UNITS, calcBoqTotal, calcItemTotal, getEmptyBoqItem, MAX_BOQ_ITEMS 
 
 const selectClass = 'w-full px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500';
 
-/** BM-017: editable BOQ (bill of quantities) table; the line totals and grand total are computed. */
 export function BoqItemsEditor({ control, register, errors }) {
   const { fields, append, remove } = useFieldArray({ control, name: 'boq_items' });
   const items = useWatch({ control, name: 'boq_items' }) || [];

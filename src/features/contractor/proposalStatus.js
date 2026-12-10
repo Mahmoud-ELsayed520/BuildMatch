@@ -1,6 +1,5 @@
 import { parseSupabaseError } from '../../utils/errors';
 
-// proposals.status values with Arabic labels and Badge variants.
 export const PROPOSAL_STATUS_UI = {
   draft: { label: 'مسودة', variant: 'default' },
   submitted: { label: 'قيد المراجعة', variant: 'warning' },
@@ -10,7 +9,6 @@ export const PROPOSAL_STATUS_UI = {
   closed: { label: 'مغلق', variant: 'default' },
 };
 
-// Mirrors the database: proposals_update_policy and withdraw_proposal() only allow draft/submitted.
 export const EDITABLE_PROPOSAL_STATUSES = ['draft', 'submitted'];
 export const WITHDRAWABLE_PROPOSAL_STATUSES = ['draft', 'submitted'];
 

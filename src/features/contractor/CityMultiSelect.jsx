@@ -4,10 +4,6 @@ import { EGYPT_CITIES_BY_GOVERNORATE, normalizeArabic } from './egyptCities';
 
 const NO_CITIES = [];
 
-/**
- * BM-016: pick one or more cities (grouped by governorate, with search) for the discovery filter.
- * `selected` is an array of city names; `extraCities` are cities typed by landowners that are not in the list.
- */
 export function CityMultiSelect({ selected, onChange, extraCities = NO_CITIES }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

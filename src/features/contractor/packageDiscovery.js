@@ -1,8 +1,5 @@
 import { cityMatches } from './egyptCities';
 
-// BM-016 helpers: turn published projects into a flat list of packages contractors can bid on.
-
-// Mirrors the proposals_insert_policy rule: bids are accepted while the package is open or under review.
 export const BIDDABLE_PACKAGE_STATUSES = ['open', 'under_review'];
 
 export const CONSTRUCTION_TYPE_LABELS = {
@@ -22,7 +19,6 @@ export const INITIAL_FILTERS = {
   maxBudget: '',
 };
 
-/** Flatten projects -> packages that are still open for bids; newest first. */
 export function flattenBiddablePackages(projects = []) {
   const items = (projects || []).flatMap((project) => {
     const { project_packages: packages = [], ...projectInfo } = project;

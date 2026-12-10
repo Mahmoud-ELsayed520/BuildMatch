@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-// Editable after submission: duration and the text terms. Price and BOQ lines are locked
-// (proposal_items has no update path), so they are not part of this form.
 const optionalText = (label) => z.string().trim().max(1000, `${label} يجب ألا يزيد عن 1000 حرف`);
 
 export const proposalEditSchema = z.object({

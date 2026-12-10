@@ -17,7 +17,6 @@ function Field({ label, children }) {
   );
 }
 
-/** BM-018: read-only view of one of my proposals, including its BOQ lines. */
 export function ProposalDetailsModal({ proposal, onClose }) {
   const [full, setFull] = useState(null);
   const [error, setError] = useState('');
@@ -25,7 +24,6 @@ export function ProposalDetailsModal({ proposal, onClose }) {
 
   useEffect(() => {
     let cancelled = false;
-    // RLS returns only my own proposals for this package, together with their BOQ items.
     proposalService.getProposalsForPackage(proposal.package_id)
       .then((rows) => {
         if (!cancelled) setFull((rows || []).find((row) => row.id === proposal.id) || proposal);

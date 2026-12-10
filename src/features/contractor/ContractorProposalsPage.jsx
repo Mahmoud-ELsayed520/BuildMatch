@@ -27,7 +27,6 @@ import {
 
 const selectClass = 'px-3 py-2 text-sm border border-gray-300 rounded-lg shadow-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500';
 
-/** BM-018: my proposals - view, edit (while draft/submitted) and withdraw. */
 export function ContractorProposalsPage() {
   const { showNotification } = useNotification();
   const [proposals, setProposals] = useState([]);

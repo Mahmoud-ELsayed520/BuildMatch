@@ -15,11 +15,6 @@ import {
   getUploadErrorMessage,
 } from './verificationDocuments';
 
-/**
- * BM-015: KYC documents card (upload + status list).
- * Files go to the private verification-docs bucket through contractorService; they are viewed
- * only through short-lived signed URLs and are never public.
- */
 export function VerificationDocumentsCard({ userId, documents, verificationStatus, onDocumentUploaded }) {
   const { showNotification } = useNotification();
   const fileInputRef = useRef(null);

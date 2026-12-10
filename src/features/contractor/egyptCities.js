@@ -33,7 +33,6 @@ export const EGYPT_CITIES_BY_GOVERNORATE = [
 
 export const ALL_EGYPT_CITIES = EGYPT_CITIES_BY_GOVERNORATE.flatMap(({ cities }) => cities);
 
-// Free-text variants landowners may type (the create-project form defaults to "Cairo").
 const CITY_ALIASES = {
   cairo: 'القاهرة',
   'new cairo': 'القاهرة الجديدة',
