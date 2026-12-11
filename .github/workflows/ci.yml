@@ -32,5 +32,5 @@ jobs:
       - name: Run production build
         run: npm run build
         env:
-          VITE_SUPABASE_URL: https://mock-placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: mock-placeholder-key
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
