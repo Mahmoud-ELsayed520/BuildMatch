@@ -7,10 +7,8 @@ export class TestServerSafetyError extends Error {
   }
 }
 
-export function canonicalizeDataDirectory(directory, platform = process.platform) {
-  const pathApi = platform === 'win32' ? path.win32 : path.posix;
-  const resolved = pathApi.normalize(pathApi.resolve(directory));
-  return platform === 'win32' ? resolved.toLowerCase() : resolved;
+export function canonicalizeDataDirectory(directory) {
+  return path.win32.normalize(path.win32.resolve(directory)).toLowerCase();
 }
 
 export async function verifyTestServerIdentity(client, expectedDataDir) {
