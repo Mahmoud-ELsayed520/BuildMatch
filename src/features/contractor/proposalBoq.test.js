@@ -5,6 +5,9 @@ import {
   calcItemTotal,
   getDefaultProposalValues,
   getProposalErrorMessage,
+  MAX_BOQ_QUANTITY,
+  MAX_BOQ_UNIT_PRICE,
+  MAX_PROPOSAL_TOTAL,
   SERVICE_UNAVAILABLE_CODE,
 } from './proposalBoq';
 import { proposalFormSchema } from './proposalFormSchema';
@@ -51,6 +54,57 @@ describe('proposalFormSchema', () => {
     const bad = (patch) => ({ ...validValues(), boq_items: [{ item_description: 'بند', quantity: '1', unit: 'م²', unit_price: '5', ...patch }] });
     expect(proposalFormSchema.safeParse(bad({ quantity: '1.005' })).success).toBe(false);
     expect(proposalFormSchema.safeParse(bad({ unit_price: '5.001' })).success).toBe(false);
+  });
+
+  it('uses the same inclusive quantity, price and total maxima as the database', () => {
+    const withItems = (items) => ({ ...validValues(), boq_items: items.map((item) => ({
+      item_description: 'Valid BOQ line', unit: 'item', ...item,
+    })) });
+
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: 0.01, unit_price: 1 }])).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: 1, unit_price: 0.01 }])).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: MAX_BOQ_QUANTITY, unit_price: 1 }])).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: MAX_BOQ_QUANTITY + 0.01, unit_price: 1 }])).success).toBe(false);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: MAX_BOQ_QUANTITY + 0.001, unit_price: 1 }])).success).toBe(false);
+
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: 1, unit_price: MAX_BOQ_UNIT_PRICE }])).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: 1, unit_price: MAX_BOQ_UNIT_PRICE + 0.01 }])).success).toBe(false);
+    expect(proposalFormSchema.safeParse(withItems([{ quantity: 1, unit_price: MAX_BOQ_UNIT_PRICE + 0.001 }])).success).toBe(false);
+
+    const maxTotal = [
+      { quantity: MAX_BOQ_QUANTITY, unit_price: 10000 },
+      { quantity: 1, unit_price: 9999 },
+    ];
+    expect(calcBoqTotal(maxTotal)).toBe(MAX_PROPOSAL_TOTAL);
+    expect(proposalFormSchema.safeParse(withItems(maxTotal)).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItems([
+      { quantity: MAX_BOQ_QUANTITY, unit_price: 10000 },
+      { quantity: 1, unit_price: 9999.01 },
+    ])).success).toBe(false);
+  });
+
+  it('matches PostgreSQL half-cent rounding and rejects precision beyond cents', () => {
+    expect(calcItemTotal({ quantity: 0.01, unit_price: 0.5 })).toBe(0.01);
+    expect(proposalFormSchema.safeParse({
+      ...validValues(),
+      boq_items: [{ item_description: 'Small line', quantity: '0.01', unit: 'item', unit_price: '0.5' }],
+    }).success).toBe(true);
+    expect(proposalFormSchema.safeParse({
+      ...validValues(),
+      boq_items: [{ item_description: 'Precise line', quantity: '1', unit: 'item', unit_price: '0.005' }],
+    }).success).toBe(false);
+  });
+
+  it('matches PostgreSQL numeric precision for tiny excess digits and trailing zeros', () => {
+    const withItemPrice = (unit_price) => ({
+      ...validValues(),
+      boq_items: [{ item_description: 'Precision boundary', quantity: '1.00', unit: 'item', unit_price }],
+    });
+
+    expect(proposalFormSchema.safeParse(withItemPrice('1.23')).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItemPrice('1.2300')).success).toBe(true);
+    expect(proposalFormSchema.safeParse(withItemPrice('1.00000000005')).success).toBe(false);
+    expect(proposalFormSchema.safeParse(withItemPrice('1.001')).success).toBe(false);
   });
 
   it('rejects a proposal whose BOQ total is zero', () => {

@@ -2,7 +2,7 @@
  * BuildMatch Real PostgreSQL Migration & Security Integration Test Runner
  *
  * Requirements:
- * 1. Executes all 12 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
+ * 1. Executes all 13 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
  * 2. Does NOT contaminate function privileges: verifies native PostgreSQL function grants via has_function_privilege().
  * 3. Tests real concurrent selection using separate PostgreSQL connections and transactions.
  * 4. Tests high-value authorization rules: anonymous denial, multi-tenant storage, KYC privacy, and role protections.
@@ -16,6 +16,11 @@ const { Client } = pkg;
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  runAfterTestServerIdentity,
+  TestServerSafetyError,
+  verifyTestServerIdentity,
+} from './postgresTestSafety.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -121,27 +126,12 @@ async function ensureServerRunning(pgBin) {
 
   try {
     await testClient.connect();
-    const { rows } = await testClient.query(
-      "SELECT current_setting('data_directory') AS data_directory, current_setting('server_version') AS server_version;"
-    );
-    if (rows[0].server_version !== '17.12') {
-      throw new Error(
-        `Refusing to run migration validation on PostgreSQL ${rows[0].server_version}; PostgreSQL 17.12 is required.`
-      );
-    }
-    const actualDataDir = path.resolve(rows[0].data_directory).toLowerCase();
-    const expectedDataDir = path.resolve(TEST_DATA_DIR).toLowerCase();
-    if (actualDataDir !== expectedDataDir) {
-      throw new Error(`Refusing to use PostgreSQL outside the isolated test cluster. Expected ${expectedDataDir}, connected to ${actualDataDir}.`);
-    }
+    await verifyTestServerIdentity(testClient, TEST_DATA_DIR);
     await testClient.end();
     console.log(`[PostgreSQL Runner] Connected to isolated test cluster on port ${TEST_PORT}.`);
     return null;
   } catch (err) {
-    if (
-      err.message?.startsWith('Refusing to use PostgreSQL outside') ||
-      err.message?.startsWith('Refusing to run migration validation')
-    ) {
+    if (err instanceof TestServerSafetyError) {
       await testClient.end().catch(() => {});
       throw err;
     }
@@ -156,40 +146,48 @@ async function ensureServerRunning(pgBin) {
     '-p', String(TEST_PORT)
   ], { stdio: 'pipe' });
 
+  let startupStderr = '';
   proc.stderr.on('data', (d) => {
     const msg = d.toString();
-    if (msg.includes('PANIC')) {
-      console.error('[PostgreSQL stderr]:', msg.trim());
-    }
+    startupStderr = `${startupStderr}${msg}`.slice(-8000);
   });
 
-  for (let i = 0; i < 35; i++) {
-    await sleep(400);
-    const client = new Client({
-      host: '127.0.0.1',
-      port: TEST_PORT,
-      user: 'postgres',
-      database: 'postgres'
-    });
-    try {
-      await client.connect();
-      const res = await client.query('SELECT version();');
-      const { rows } = await client.query("SELECT current_setting('server_version') AS server_version;");
-      if (rows[0].server_version !== '17.12') {
-        throw new Error(
-          `Refusing to run migration validation on PostgreSQL ${rows[0].server_version}; PostgreSQL 17.12 is required.`
-        );
+  try {
+    for (let i = 0; i < 35; i++) {
+      await sleep(400);
+      if (proc.exitCode !== null) {
+        throw new Error(`PostgreSQL test process exited during startup (code ${proc.exitCode}).`);
       }
-      console.log(`[PostgreSQL Runner] ${res.rows[0].version}`);
-      await client.end();
-      return proc;
-    } catch (err) {
-      // Retry until server finishes starting
-      void err;
-    }
-  }
 
-  throw new Error(`Timeout waiting for PostgreSQL to start on port ${TEST_PORT}.`);
+      const client = new Client({
+        host: '127.0.0.1',
+        port: TEST_PORT,
+        user: 'postgres',
+        database: 'postgres'
+      });
+      try {
+        await client.connect();
+        const res = await client.query('SELECT version();');
+        await verifyTestServerIdentity(client, TEST_DATA_DIR);
+        console.log(`[PostgreSQL Runner] ${res.rows[0].version}`);
+        await client.end();
+        return proc;
+      } catch (err) {
+        await client.end().catch(() => {});
+        if (err instanceof TestServerSafetyError) throw err;
+        // Retry connection errors until PostgreSQL finishes starting.
+      }
+    }
+
+    throw new Error(`Timeout waiting for PostgreSQL to start on port ${TEST_PORT}.`);
+  } catch (err) {
+    if (proc.exitCode === null && !proc.killed) proc.kill();
+    const diagnostic = startupStderr.trim();
+    if (diagnostic) {
+      throw new Error(`${err.message}\nPostgreSQL startup output:\n${diagnostic}`);
+    }
+    throw err;
+  }
 }
 
 // 4. Create fresh test database
@@ -202,15 +200,20 @@ async function createFreshDatabase() {
   });
   await rootClient.connect();
 
-  await rootClient.query(`
-    SELECT pg_terminate_backend(pid)
-    FROM pg_stat_activity
-    WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();
-  `);
+  try {
+    await runAfterTestServerIdentity(rootClient, TEST_DATA_DIR, async () => {
+      await rootClient.query(`
+        SELECT pg_terminate_backend(pid)
+        FROM pg_stat_activity
+        WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();
+      `);
 
-  await rootClient.query(`DROP DATABASE IF EXISTS ${DB_NAME};`);
-  await rootClient.query(`CREATE DATABASE ${DB_NAME};`);
-  await rootClient.end();
+      await rootClient.query(`DROP DATABASE IF EXISTS ${DB_NAME};`);
+      await rootClient.query(`CREATE DATABASE ${DB_NAME};`);
+    });
+  } finally {
+    await rootClient.end();
+  }
 }
 
 // 5. Setup Supabase PostgREST emulation shim (ROLES & SCHEMAS ONLY - NO FUNCTION EXECUTE PRIVILEGE CONTAMINATION)
@@ -370,8 +373,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261127130000_close_security_gaps.sql');
     await runMigrationFile(client, '20261211000000_require_package_before_project_publish.sql');
     await runMigrationFile(client, '20261211010000_submit_proposal_with_boq.sql');
+    await runMigrationFile(client, '20261211020000_enforce_rpc_only_proposal_submission.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 12 migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 13 migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -648,6 +652,196 @@ async function runRealSecurityTests() {
 
     const assigned = await client.query(`SELECT assigned_contractor_id FROM public.project_packages WHERE id = '${packageId}';`);
     if (assigned.rows[0].assigned_contractor_id !== null) throw new Error('Proposal submission self-assigned the contractor');
+  });
+
+  await test('Proposal DML ACLs: authenticated roles cannot directly create proposals or BOQ rows', async () => {
+    const { rows } = await client.query(`
+      SELECT
+        has_table_privilege('authenticated', 'public.proposals', 'INSERT') AS proposal_insert,
+        has_table_privilege('authenticated', 'public.proposals', 'DELETE') AS proposal_delete,
+        has_column_privilege('authenticated', 'public.proposals', 'notes', 'UPDATE') AS proposal_term_update,
+        has_column_privilege('authenticated', 'public.proposals', 'total_price', 'UPDATE') AS proposal_total_update,
+        has_column_privilege('authenticated', 'public.proposals', 'currency', 'UPDATE') AS proposal_currency_update,
+        has_column_privilege('authenticated', 'public.proposals', 'status', 'UPDATE') AS status_update,
+        has_table_privilege('authenticated', 'public.proposal_items', 'INSERT') AS item_insert,
+        has_table_privilege('authenticated', 'public.proposal_items', 'UPDATE') AS item_update,
+        has_table_privilege('authenticated', 'public.proposal_items', 'DELETE') AS item_delete,
+        has_function_privilege('authenticated', 'public.submit_proposal_with_boq(uuid,jsonb,jsonb)', 'EXECUTE') AS rpc_execute;
+    `);
+    const acl = rows[0];
+    if (acl.proposal_insert || acl.proposal_delete || acl.proposal_total_update || acl.proposal_currency_update || acl.status_update
+      || acl.item_insert || acl.item_update || acl.item_delete || !acl.rpc_execute) {
+      throw new Error(`Unexpected proposal ACLs: ${JSON.stringify(acl)}`);
+    }
+    // Term edits remain explicitly allowed; status is not.
+    if (!acl.proposal_term_update) throw new Error('Contractor proposal term editing was unintentionally revoked');
+
+    const proposal = {
+      package_id: PKG1_ID, contractor_id: CONTRACTOR1_APPROVED, total_price: 10,
+      proposed_duration_days: 1, scope_summary: 'A valid direct insert attempt.',
+      payment_schedule_terms: 'Due after completion.', status: 'submitted',
+    };
+    let directInsertDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        `INSERT INTO public.proposals (package_id, contractor_id, total_price, proposed_duration_days, scope_summary, payment_schedule_terms, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7);`,
+        [proposal.package_id, proposal.contractor_id, proposal.total_price, proposal.proposed_duration_days,
+          proposal.scope_summary, proposal.payment_schedule_terms, proposal.status]
+      ));
+    } catch (err) { directInsertDenied = err.code === '42501'; }
+    if (!directInsertDenied) throw new Error('Authenticated contractor directly inserted a submitted proposal');
+
+    // Draft creation is not a supported client workflow either; the RPC uses a
+    // transient draft state inside its own transaction before final submission.
+    let directDraftDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        `INSERT INTO public.proposals (package_id, contractor_id, total_price, proposed_duration_days, scope_summary, payment_schedule_terms, status)
+         VALUES ($1, $2, 10, 1, 'A valid direct draft attempt.', 'Due after completion.', 'draft');`,
+        [PKG1_ID, CONTRACTOR1_APPROVED]
+      ));
+    } catch (err) { directDraftDenied = err.code === '42501'; }
+    if (!directDraftDenied) throw new Error('Authenticated contractor created an unsupported direct draft');
+  });
+
+  await test('Proposal DML ACLs: draft promotion, BOQ forgery, and ineligible-project bypass are denied', async () => {
+    const ineligibleProjectId = '11111111-1111-1111-1111-111111111192';
+    const ineligiblePackageId = '22222222-2222-2222-2222-222222222192';
+    const draftProposalId = '33333333-3333-3333-3333-333333333398';
+    await client.query(`
+      INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+      VALUES ('${ineligibleProjectId}', '${LANDOWNER_ID}', 'Ineligible direct write', 'Fixture', 'Cairo', 80, 1, 'renovation', 'draft')
+      ON CONFLICT (id) DO UPDATE SET status = 'draft';
+      INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status)
+      VALUES ('${ineligiblePackageId}', '${ineligibleProjectId}', 'Open package under draft project', 'masonry', 'Fixture', 'Fixture', 'open')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = 'open';
+      INSERT INTO public.proposals (id, package_id, contractor_id, total_price, proposed_duration_days, scope_summary, payment_schedule_terms, status)
+      VALUES ('${draftProposalId}', '${ineligiblePackageId}', '${CONTRACTOR1_APPROVED}', 10, 1, 'Draft promotion security fixture.', 'Due after completion.', 'draft')
+      ON CONFLICT (id) DO UPDATE SET status = 'draft';
+      INSERT INTO public.proposal_items (proposal_id, item_description, quantity, unit, unit_price, total_price)
+      VALUES ('${PROP1_APPROVED}', 'Security fixture item', 1, 'item', 1, 1)
+      ON CONFLICT DO NOTHING;
+    `);
+
+    const directAttempts = [
+      ['draft status promotion', `UPDATE public.proposals SET status = 'submitted' WHERE id = '${draftProposalId}'`],
+      ['submitted proposal total tampering', `UPDATE public.proposals SET total_price = 11 WHERE id = '${PROP1_APPROVED}'`],
+      ['BOQ item forgery', `INSERT INTO public.proposal_items (proposal_id, item_description, quantity, unit, unit_price, total_price) VALUES ('${PROP1_APPROVED}', 'Forged item', 1, 'item', 1, 1)`],
+    ];
+    for (const [label, sql] of directAttempts) {
+      let denied = false;
+      try { await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(sql)); }
+      catch (err) { denied = err.code === '42501'; }
+      if (!denied) throw new Error(`Contractor performed direct ${label}`);
+    }
+
+    let ineligibleRpcDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+        [ineligiblePackageId,
+          JSON.stringify({ total_price: 1, currency: 'EGP', proposed_duration_days: 1,
+            scope_summary: 'This parent project is still a draft.', payment_schedule_terms: 'Due after completion.' }),
+          JSON.stringify([{ item_description: 'Valid item', quantity: 1, unit: 'item', unit_price: 1 }])]
+      ));
+    } catch (err) { ineligibleRpcDenied = err.code === '42501'; }
+    if (!ineligibleRpcDenied) throw new Error('Submission RPC accepted a package whose parent project is ineligible');
+
+    let ineligibleInsertDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        `INSERT INTO public.proposals (package_id, contractor_id, total_price, proposed_duration_days, scope_summary, payment_schedule_terms, status)
+         VALUES ($1, $2, 10, 1, 'Bypass an ineligible parent project.', 'Due after completion.', 'submitted');`,
+        [ineligiblePackageId, CONTRACTOR1_APPROVED]
+      ));
+    } catch (err) { ineligibleInsertDenied = err.code === '42501'; }
+    if (!ineligibleInsertDenied) throw new Error('Direct DML bypassed the parent-project eligibility check');
+  });
+
+  await test('Proposal RLS: another contractor cannot read or modify proposal terms or BOQ', async () => {
+    const proposalRead = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+      'SELECT id FROM public.proposals WHERE id = $1;', [PROP1_APPROVED]
+    ));
+    const itemRead = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+      'SELECT id FROM public.proposal_items WHERE proposal_id = $1;', [PROP1_APPROVED]
+    ));
+    if (proposalRead.rowCount !== 0 || itemRead.rowCount !== 0) throw new Error('Another contractor read private proposal/BOQ data');
+
+    const proposalUpdate = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+      "UPDATE public.proposals SET notes = 'unauthorized change' WHERE id = $1;", [PROP1_APPROVED]
+    ));
+    if (proposalUpdate.rowCount !== 0) throw new Error('Another contractor changed proposal terms');
+
+    let itemUpdateDenied = false;
+    try {
+      await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+        "UPDATE public.proposal_items SET item_description = 'unauthorized change' WHERE proposal_id = $1;", [PROP1_APPROVED]
+      ));
+    } catch (err) { itemUpdateDenied = err.code === '42501'; }
+    if (!itemUpdateDenied) throw new Error('Another contractor changed BOQ rows');
+  });
+
+  await test('Proposal BOQ RPC: SQL accepts configured maxima and rejects values above them or beyond cents', async () => {
+    const cases = [
+      { suffix: '185', total: 0.01, items: [{ item_description: 'Minimum accepted value', quantity: 0.01, unit: 'item', unit_price: 1 }], expected: true },
+      {
+        suffix: '191', total: 999999999999,
+        items: [
+          { item_description: 'Maximum quantity line', quantity: 99999999, unit: 'item', unit_price: 10000 },
+          { item_description: 'Remainder line', quantity: 1, unit: 'item', unit_price: 9999 },
+        ], expected: true,
+      },
+      { suffix: '190', total: 99999999.01, items: [{ item_description: 'Quantity over maximum', quantity: 99999999.01, unit: 'item', unit_price: 1 }], expected: false },
+      { suffix: '189', total: 99999999.001, items: [{ item_description: 'Quantity fractional over maximum', quantity: 99999999.001, unit: 'item', unit_price: 1 }], expected: false },
+      { suffix: '188', total: 999999999.01, items: [{ item_description: 'Price over maximum', quantity: 1, unit: 'item', unit_price: 999999999.01 }], expected: false },
+      { suffix: '187', total: 999999999.001, items: [{ item_description: 'Price fractional over maximum', quantity: 1, unit: 'item', unit_price: 999999999.001 }], expected: false },
+      {
+        suffix: '186', total: 999999999999.01,
+        items: [
+          { item_description: 'Maximum total line', quantity: 99999999, unit: 'item', unit_price: 10000 },
+          { item_description: 'Total one cent over', quantity: 1, unit: 'item', unit_price: 9999.01 },
+        ], expected: false,
+      },
+    ];
+
+    for (const [index, testCase] of cases.entries()) {
+      const projectId = `11111111-1111-1111-1111-111111111${testCase.suffix}`;
+      const packageId = `22222222-2222-2222-2222-222222222${testCase.suffix}`;
+      await client.query(`
+        INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+        VALUES ($1, $2, 'BOQ numeric boundary', 'Fixture', 'Cairo', 80, 1, 'renovation', 'open_for_proposals')
+        ON CONFLICT (id) DO UPDATE SET status = 'open_for_proposals';
+      `, [projectId, LANDOWNER_ID]);
+      await client.query(`
+        INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status)
+        VALUES ($2, $1, 'BOQ numeric boundary', 'masonry', 'Fixture', 'Fixture', 'open')
+        ON CONFLICT (id) DO UPDATE SET status = 'open';
+      `, [projectId, packageId]);
+
+      const payload = {
+        total_price: testCase.total,
+        currency: 'EGP',
+        proposed_duration_days: 1,
+        scope_summary: 'Validate exact numeric limits for BOQ submission.',
+        payment_schedule_terms: 'Payment is due after completion.',
+      };
+      let accepted = false;
+      try {
+        await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+          'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+          [packageId, JSON.stringify(payload), JSON.stringify(testCase.items)]
+        ));
+        accepted = true;
+      } catch (err) {
+        if (testCase.expected) throw err;
+      }
+      if (accepted !== testCase.expected) throw new Error(`Unexpected SQL numeric boundary result for case ${index + 1}`);
+      if (!testCase.expected) {
+        const residue = await client.query('SELECT count(*)::int AS count FROM public.proposals WHERE package_id = $1;', [packageId]);
+        if (residue.rows[0].count !== 0) throw new Error(`Rejected numeric case ${index + 1} left a partial proposal`);
+      }
+    }
   });
 
   await test('Function Hardening: exposed helpers are invoker wrappers and private definers have fixed paths', async () => {
@@ -946,7 +1140,7 @@ async function runRealSecurityTests() {
       ['anon', 'project_packages', 'title', 'UPDATE', false],
       ['authenticated', 'project_packages', 'title', 'INSERT', true],
       ['authenticated', 'project_packages', 'status', 'INSERT', false],
-      ['authenticated', 'proposals', 'total_price', 'UPDATE', true],
+      ['authenticated', 'proposals', 'total_price', 'UPDATE', false],
       ['authenticated', 'proposals', 'status', 'UPDATE', false],
       ['authenticated', 'proposals', 'submitted_at', 'INSERT', false],
       ['authenticated', 'change_requests', 'status', 'UPDATE', false],
@@ -955,10 +1149,14 @@ async function runRealSecurityTests() {
       const { rows } = await client.query(`SELECT has_column_privilege('${role}', 'public.${table}', '${column}', '${privilege}') AS allowed;`);
       if (rows[0].allowed !== expected) throw new Error(`${role} ${privilege} on ${table}.${column} expected ${expected}, got ${rows[0].allowed}`);
     }
-    for (const table of ['change_requests', 'project_packages', 'proposals']) {
+    for (const table of ['change_requests', 'project_packages']) {
       const { rows } = await client.query(`SELECT has_table_privilege('service_role', 'public.${table}', 'UPDATE') AS allowed;`);
       if (!rows[0].allowed) throw new Error(`Trusted service_role UPDATE was not retained on ${table}`);
     }
+    const { rows: proposalServiceRoleUpdate } = await client.query(
+      "SELECT has_table_privilege('service_role', 'public.proposals', 'UPDATE') AS allowed;"
+    );
+    if (proposalServiceRoleUpdate[0].allowed) throw new Error('service_role retains a direct proposal UPDATE bypass');
     const { rows: insertRows } = await client.query(`
       SELECT has_column_privilege('authenticated', 'public.change_requests', 'title', 'INSERT') AS change_insert,
         has_table_privilege('authenticated', 'public.project_packages', 'SELECT') AS package_select,
@@ -1013,10 +1211,17 @@ async function runRealSecurityTests() {
       ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status;
     `);
 
-    const acceptedUpdate = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
-      UPDATE public.proposals SET total_price = 1 WHERE id = '${acceptedId}' RETURNING id;
+    let acceptedTotalDenied = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
+        UPDATE public.proposals SET total_price = 1 WHERE id = '${acceptedId}';
+      `));
+    } catch (err) { acceptedTotalDenied = err.code === '42501'; }
+    if (!acceptedTotalDenied) throw new Error('Authenticated contractor retained direct proposal total UPDATE');
+    const acceptedTermsUpdate = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(`
+      UPDATE public.proposals SET scope_summary = 'Attempt to edit accepted proposal.' WHERE id = '${acceptedId}' RETURNING id;
     `));
-    if (acceptedUpdate.rows.length !== 0) throw new Error('Contractor changed an accepted proposal');
+    if (acceptedTermsUpdate.rows.length !== 0) throw new Error('Contractor changed an accepted proposal');
 
     let directStatusDenied = false;
     try {
@@ -1773,7 +1978,12 @@ async function runRealSecurityTests() {
         throw new Error(`Winning proposal should have status 'accepted', got ${winningProp.status}`);
       }
       if (losingProp.status !== 'rejected') {
-        throw new Error(`Losing proposal should have status 'rejected', got ${losingProp.status}`);
+        const outcome = (result) => result.status === 'fulfilled'
+          ? 'fulfilled'
+          : `${result.reason?.code || 'error'}: ${result.reason?.message || 'unknown error'}`;
+        throw new Error(`Losing proposal should have status 'rejected', got ${losingProp.status}; `
+          + `A=${propA.rows[0]?.status}, B=${propB.rows[0]?.status}, package=${pkg.rows[0]?.status}; `
+          + `request A=${outcome(resA)}, request B=${outcome(resB)}`);
       }
       if (pkg.rows[0].status !== 'assigned') {
         throw new Error(`Package status should be 'assigned', got ${pkg.rows[0].status}`);

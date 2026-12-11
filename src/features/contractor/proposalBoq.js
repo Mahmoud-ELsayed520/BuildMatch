@@ -3,6 +3,11 @@ import { parseSupabaseError } from '../../utils/errors';
 export const BOQ_UNITS = ['م²', 'م³', 'متر طولي', 'طن', 'كجم', 'قطعة', 'نقطة', 'يوم', 'مقطوعية'];
 
 export const MAX_BOQ_ITEMS = 100;
+// These integer maxima are the shared JS/SQL contract. Values above them are
+// rejected even when their fractional portion is otherwise valid to 2 places.
+export const MAX_BOQ_QUANTITY = 99999999;
+export const MAX_BOQ_UNIT_PRICE = 999999999;
+export const MAX_PROPOSAL_TOTAL = 999999999999;
 export const SERVICE_UNAVAILABLE_CODE = 'proposal_service_unavailable';
 
 export function getEmptyBoqItem() {

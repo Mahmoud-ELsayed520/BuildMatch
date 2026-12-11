@@ -13,21 +13,21 @@ describe('proposalService write contracts', () => {
     supabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'contractor-1' } } });
   });
 
-  it('submits only caller-owned documented fields and leaves submission timestamp to Postgres', async () => {
-    const row = { id: 'proposal-1', contractor_id: 'contractor-1', status: 'submitted' };
-    const single = vi.fn().mockResolvedValue({ data: row, error: null });
-    const select = vi.fn(() => ({ single }));
-    const insert = vi.fn(() => ({ select }));
-    supabase.from.mockReturnValue({ insert });
+  it('retrieves BOQ rows with each contractor-owned proposal in one nested query', async () => {
+    const rows = [{
+      id: 'proposal-1',
+      contractor_id: 'contractor-1',
+      proposal_items: [{ id: 'item-1', item_description: 'Concrete', quantity: 2, unit: 'm3', unit_price: 5, total_price: 10 }],
+    }];
+    const order = vi.fn().mockResolvedValue({ data: rows, error: null });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    supabase.from.mockReturnValue({ select });
 
-    await expect(proposalService.submitProposal('package-1', {
-      total_price: 1000, proposed_duration_days: 20, scope_summary: 'Scope', payment_schedule_terms: 'Terms',
-      status: 'accepted', contractor_id: 'victim', submitted_at: '1900-01-01', version: 99,
-    })).resolves.toEqual(row);
-    expect(insert).toHaveBeenCalledWith({
-      total_price: 1000, proposed_duration_days: 20, scope_summary: 'Scope', payment_schedule_terms: 'Terms',
-      package_id: 'package-1', contractor_id: 'contractor-1', status: 'submitted',
-    });
+    await expect(proposalService.getMyProposals()).resolves.toEqual(rows);
+    expect(supabase.from).toHaveBeenCalledWith('proposals');
+    expect(select).toHaveBeenCalledWith('*, package:project_packages(*, project:projects(title, city)), proposal_items(*)');
+    expect(eq).toHaveBeenCalledWith('contractor_id', 'contractor-1');
   });
 
   it('submits proposal and BOQ together through the authenticated database RPC', async () => {
@@ -75,9 +75,10 @@ describe('proposalService write contracts', () => {
     supabase.from.mockReturnValue({ update });
 
     await expect(proposalService.updateMyProposal('proposal-1', {
-      total_price: 1200, status: 'accepted', package_id: 'other-package',
+      total_price: 1200, currency: 'USD', status: 'accepted', package_id: 'other-package',
+      proposed_duration_days: 30,
     })).resolves.toEqual(row);
-    expect(update).toHaveBeenCalledWith({ total_price: 1200 });
+    expect(update).toHaveBeenCalledWith({ proposed_duration_days: 30 });
     expect(eqId).toHaveBeenCalledWith('id', 'proposal-1');
     expect(eqContractor).toHaveBeenCalledWith('contractor_id', 'contractor-1');
   });

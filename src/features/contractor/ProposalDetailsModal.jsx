@@ -1,10 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
-import { Spinner } from '../../components/ui/Spinner';
-import { proposalService } from '../../services/api/proposalService';
-import { parseSupabaseError } from '../../utils/errors';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 import { getProposalStatusUi } from './proposalStatus';
 
@@ -18,22 +15,8 @@ function Field({ label, children }) {
 }
 
 export function ProposalDetailsModal({ proposal, onClose }) {
-  const [full, setFull] = useState(null);
-  const [error, setError] = useState('');
+  const full = proposal;
   const status = getProposalStatusUi(proposal.status);
-
-  useEffect(() => {
-    let cancelled = false;
-    proposalService.getProposalsForPackage(proposal.package_id)
-      .then((rows) => {
-        if (!cancelled) setFull((rows || []).find((row) => row.id === proposal.id) || proposal);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(parseSupabaseError(err));
-      });
-    return () => { cancelled = true; };
-  }, [proposal]);
-
   const items = full?.proposal_items || [];
 
   return (
@@ -48,9 +31,6 @@ export function ProposalDetailsModal({ proposal, onClose }) {
           <Field label="إجمالي العرض">{formatCurrency(proposal.total_price)}</Field>
           <Field label="مدة التنفيذ">{`${proposal.proposed_duration_days} يوم`}</Field>
         </div>
-
-        {error && <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">{error}</div>}
-        {!full && !error && <div className="flex justify-center py-6"><Spinner /></div>}
 
         {full && (
           <>

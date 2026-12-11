@@ -4,9 +4,19 @@ const PROPOSAL_FIELDS = [
   'total_price', 'currency', 'proposed_duration_days', 'scope_summary',
   'included_materials', 'excluded_work', 'payment_schedule_terms', 'notes',
 ];
+const PROPOSAL_EDIT_FIELDS = [
+  'proposed_duration_days', 'scope_summary',
+  'included_materials', 'excluded_work', 'payment_schedule_terms', 'notes',
+];
 
 function pickProposalFields(values) {
   return Object.fromEntries(PROPOSAL_FIELDS
+    .filter((field) => values[field] !== undefined)
+    .map((field) => [field, values[field]]));
+}
+
+function pickProposalEditFields(values) {
+  return Object.fromEntries(PROPOSAL_EDIT_FIELDS
     .filter((field) => values[field] !== undefined)
     .map((field) => [field, values[field]]));
 }
@@ -29,28 +39,9 @@ export const proposalService = {
 
     const { data, error } = await supabase
       .from('proposals')
-      .select('*, package:project_packages(*, project:projects(title, city))')
+      .select('*, package:project_packages(*, project:projects(title, city)), proposal_items(*)')
       .eq('contractor_id', user.id)
       .order('created_at', { ascending: false });
-
-    if (error) throw error;
-    return data;
-  },
-
-  async submitProposal(packageId, proposalData) {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Unauthenticated');
-
-    const { data, error } = await supabase
-      .from('proposals')
-      .insert({
-        ...pickProposalFields(proposalData),
-        package_id: packageId,
-        contractor_id: user.id,
-        status: 'submitted',
-      })
-      .select()
-      .single();
 
     if (error) throw error;
     return data;
@@ -70,7 +61,7 @@ export const proposalService = {
   async updateMyProposal(proposalId, updates) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Unauthenticated');
-    const fields = pickProposalFields(updates);
+    const fields = pickProposalEditFields(updates);
     if (Object.keys(fields).length === 0) throw new Error('At least one proposal field must be updated.');
 
     const { data, error } = await supabase
