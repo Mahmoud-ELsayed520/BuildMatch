@@ -12,6 +12,7 @@ export const ROUTES = {
   LANDOWNER_PROJECTS: '/landowner/projects',
   LANDOWNER_CREATE_PROJECT: '/landowner/projects/new',
   LANDOWNER_PROJECT_DETAIL: '/landowner/projects/:projectId',
+  LANDOWNER_PROJECT_EDIT: '/landowner/projects/:projectId/edit',
   LANDOWNER_PACKAGE_DETAIL: '/landowner/packages/:packageId',
 
   // Contractor
