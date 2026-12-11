@@ -1,15 +1,31 @@
 # PR #4 Security and BOQ Remediation Report
 
-**Status: `HARDENING AND VALIDATION PASSED — READY FOR FINAL REVIEW`**
+**Status: `REMEDIATION AND WINDOWS CI PASSED — FINAL DOCUMENTATION UPDATE`**
 
 ## Commit and branch state
 
-- Original expected HEAD: `ea8c8e8aece8bfd1137f9c3686385318c09bfea0`.
-- Current HEAD after local remediation: `ea8c8e8aece8bfd1137f9c3686385318c09bfea0` (no commit created).
-- Branch: `codex/contractor-stabilization-v2`, upstream `origin/codex/contractor-stabilization-v2`.
+- Branch: `codex/contractor-stabilization-v2`.
+- HEAD before this documentation correction: `ce157ce916bd59cfed6ad2390f0f44086c43f5fc`.
+- Earlier contractor remediation commit: `76bf75543f6d00137a539daa9cd55762e103a522`.
+- Latest Windows CI commit at the time of this validation: `ce157ce916bd59cfed6ad2390f0f44086c43f5fc`.
+- At the pre-correction checkpoint, PR #4 was open, targeted `develop`, and had head `ce157ce`. This report is included in the final documentation-only commit that advances that head; the report intentionally does not embed its own commit SHA.
 - New migration: `supabase/migrations/20261211020000_enforce_rpc_only_proposal_submission.sql`.
-- Commit and push: **not performed**. An earlier run was blocked while only PostgreSQL 18 was available; after provisioning isolated PostgreSQL 17.12, the database suite passed. The additional runner hardening below was then validated in a fresh run.
-- PR #4 and PR #3 were not modified. Production Supabase was not accessed or changed.
+- The final correction changes only this report. It does not modify application code, SQL migrations, tests, CI workflow, or configuration.
+- PR #3 and the original teammate branch remain untouched. No merge is performed.
+
+## Latest Windows CI results on `ce157ce`
+
+All three GitHub check runs passed on `ce157ce916bd59cfed6ad2390f0f44086c43f5fc`:
+
+| Check | Result |
+|---|---|
+| `windows-tests` | **Passed** — lint, application tests, and PostgreSQL safety unit tests on Windows. |
+| `build-and-test` | **Passed** — Production Build on Ubuntu. |
+| `Vercel Preview Comments` | **Passed**. |
+
+Workflow run: [BuildMatch CI #48740837519](https://github.com/Mahmoud-ELsayed520/BuildMatch/actions/runs/48740837519).
+
+The current workflow does **not** run the real PostgreSQL 17.12 harness. It runs application and PostgreSQL safety unit tests on Windows, and the Production Build on Ubuntu.
 
 ## Security model before and after
 
@@ -46,7 +62,7 @@ Repository search covered proposal services, UI, tests, and migrations for direc
 - Existing authorized RPC success persists proposal and every BOQ row atomically; existing invalid-total RPC rejection checks rollback and absence of partial rows.
 - RPC numeric boundaries: minimum accepted quantity/price, inclusive configured maxima, +0.01 and fractional-above-maximum rejections, total maximum, and rejected precision/total cases with no partial proposal.
 
-These tests use `SET LOCAL ROLE authenticated` and JWT subject claims in the existing runner. All 45 security/database tests passed on PostgreSQL 17.12 after two clean migration and seed cycles. The critical negative cases listed above were executed; direct submitted/draft inserts, status promotion, forged BOQ writes, parent-project eligibility bypass, unauthorized contractor reads/updates, and direct total tampering were denied as expected. RPC success persisted proposal and BOQ rows atomically, and rejected cases left no partial proposal.
+These tests use `SET LOCAL ROLE authenticated` and JWT subject claims in the existing runner. All 45 security/database tests passed on PostgreSQL 17.12 after two clean migration and seed cycles, with 13 migrations and seed applied in each cycle. This real database run was performed before the Windows-only CI commit `ce157ce`; it was not rerun on that commit. The critical negative cases listed above were executed; direct submitted/draft inserts, status promotion, forged BOQ writes, parent-project eligibility bypass, unauthorized contractor reads/updates, and direct total tampering were denied as expected. RPC success persisted proposal and BOQ rows atomically, and rejected cases left no partial proposal.
 
 ## BOQ retrieval and UI
 
@@ -69,16 +85,20 @@ The SQL RPC enforces the same quantity, price, total, and cent precision limits.
 
 | Check | Result |
 |---|---|
-| Focused runner identity and BOQ validation tests | **Passed:** 16 tests across 2 files (`npm test -- --pool=threads --maxWorkers=1 --minWorkers=1 supabase/tests/postgresTestSafety.test.js src/features/contractor/proposalBoq.test.js`). |
-| Full application suite | **Passed:** 32 files, 163 tests (`npm test -- --pool=threads --maxWorkers=1 --minWorkers=1`). |
-| `npm run lint` | **Passed** after runner and decimal hardening. |
-| `npm run build` | **Passed** after runner and decimal hardening (Vite production build). |
-| `node --check supabase/tests/run_real_postgres_tests.js` | **Passed**. |
-| `git diff --check` | **Passed**. |
-| PostgreSQL migration/security suite (`npm run test:db`) | **Passed:** PostgreSQL 17.12, isolated fresh database `buildmatch_real_test` on `127.0.0.1:5433`; two clean migration/seed cycles, 13 migrations each, zero skipped statements; 45 passed, 0 failed. |
-| Fresh migration cycles, seed, new negative SQL tests | **Passed:** both clean cycles and all new ACL, RLS, DML-denial, RPC eligibility, BOQ persistence, and numeric boundary tests completed successfully. |
+| PostgreSQL safety focused tests on Windows at `ce157ce` | **Passed:** 5/5 (`npm test -- --reporter=dot supabase/tests/postgresTestSafety.test.js`). |
+| Full application suite on Windows at `ce157ce` | **Passed:** 164 tests across 32 files (`npm test -- --reporter=dot`). |
+| `npm run lint` on Windows at `ce157ce` | **Passed**. |
+| Production build on Windows at `ce157ce` | **Passed** (Vite production build). |
+| `git diff --check` on the `ce157ce` changes | **Passed**. |
+| GitHub Actions on `ce157ce` | **Passed:** `windows-tests`, `build-and-test` (Ubuntu Production Build), and `Vercel Preview Comments`; see [workflow run #48740837519](https://github.com/Mahmoud-ELsayed520/BuildMatch/actions/runs/48740837519). |
+| Earlier focused runner identity and BOQ tests | **Passed:** 16 tests across 2 files. This is an earlier pre-Windows-CI validation; its exact execution SHA was not recorded. |
+| Earlier full application suite | **Passed:** 32 files, 163 tests. This is an earlier pre-Windows-CI validation; its exact execution SHA was not recorded. |
+| `node --check supabase/tests/run_real_postgres_tests.js` | **Passed** in the earlier remediation validation; its exact execution SHA was not recorded. |
+| PostgreSQL migration/security suite (`npm run test:db`) | **Passed before `ce157ce`:** PostgreSQL 17.12, isolated database `buildmatch_real_test` on `127.0.0.1:5433`; two clean migration/seed cycles, 13 migrations each, zero skipped statements; 45 passed, 0 failed. The exact execution SHA was not recorded. |
 
 The application tests do not verify PostgreSQL ACL/RLS behavior; those behaviors were validated by the real PostgreSQL 17.12 suite above.
+
+The local real PostgreSQL harness was not rerun on `ce157ce`: the locally available PostgreSQL version was 18, while the harness requires 17.12. No database operation was performed for this documentation correction.
 
 ## Files in this remediation
 
@@ -101,6 +121,10 @@ The pre-existing untracked `BUILDMatch_PR3_vs_PR4_COMPLETE_AUDIT.md` was preserv
 
 The startup path now validates PostgreSQL version and canonical data-directory identity immediately after connection; a mismatch throws a dedicated safety error and terminates only the process spawned by this runner. The same identity helper protects an already-running server, and database termination/drop/create operations repeat the identity check immediately before execution. Regression tests verify path normalization, reject mismatched started-server identity, and prove the destructive callback is not invoked on mismatch.
 
-After this hardening, the focused tests passed (16/16), the real PostgreSQL 17.12 suite passed (45/45 across two clean cycles; 13 migrations and seed each cycle), the full application suite passed (163 tests across 32 files), lint and production build passed, `node --check supabase/tests/run_real_postgres_tests.js` passed, and `git diff --check` passed. The temporary PG17 server is stopped; PostgreSQL 18 on port 5432 and `.pgdata_test` remained unchanged. The generated test credential remains outside the repository and is not included in Git.
+In the earlier remediation validation, the focused tests passed (16/16), the real PostgreSQL 17.12 suite passed (45/45 across two clean cycles; 13 migrations and seed each cycle), the full application suite passed (163 tests across 32 files), lint and production build passed, and `node --check supabase/tests/run_real_postgres_tests.js` passed. On the later `ce157ce` Windows CI state, the focused safety tests passed (5/5), the full application suite passed (164 tests across 32 files), lint and production build passed locally, and all three GitHub check runs passed. The local real PostgreSQL suite was not rerun on `ce157ce` because only PostgreSQL 18 was available. At the end of the earlier PostgreSQL 17.12 validation, its temporary server was stopped; PostgreSQL 18 on port 5432 and `.pgdata_test` were reported unchanged. The generated test credential remained outside the repository and was not included in Git.
 
-**No commit, push, PR update, or Production Supabase modification occurred.**
+## Production and release safety
+
+No Production Supabase migration was applied, and no Production Supabase data or schema was modified. The new migration requires a separate review and explicit release approval before any production deployment.
+
+The final documentation-only commit for this correction updates PR #4's head. PR #4 remains open and unmerged.
