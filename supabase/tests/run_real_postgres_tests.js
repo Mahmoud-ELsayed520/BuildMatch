@@ -2,7 +2,7 @@
  * BuildMatch Real PostgreSQL Migration & Security Integration Test Runner
  *
  * Requirements:
- * 1. Executes all 10 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
+ * 1. Executes all 11 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
  * 2. Does NOT contaminate function privileges: verifies native PostgreSQL function grants via has_function_privilege().
  * 3. Tests real concurrent selection using separate PostgreSQL connections and transactions.
  * 4. Tests high-value authorization rules: anonymous denial, multi-tenant storage, KYC privacy, and role protections.
@@ -368,8 +368,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261117175421_auth_profile_bootstrap.sql');
     await runMigrationFile(client, '20261117181620_harden_business_update_paths.sql');
     await runMigrationFile(client, '20261127130000_close_security_gaps.sql');
+    await runMigrationFile(client, '20261211000000_require_package_before_project_publish.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 10 migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 11 migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -688,8 +689,9 @@ async function runRealSecurityTests() {
     if (!forgedDenied) throw new Error('Client forged approved milestone status on INSERT');
   });
 
-  await test('Project Lifecycle: direct status writes fail and owner RPC publishes draft only', async () => {
+  await test('Project Lifecycle: direct status writes fail and publishing requires a package', async () => {
     const projectId = '11111111-1111-1111-1111-111111111198';
+    const packageId = '11111111-1111-1111-1111-111111111199';
     await client.query(`INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, construction_type)
       VALUES ('${projectId}', '${LANDOWNER_ID}', 'Draft lifecycle', 'Lifecycle test', 'Cairo', 120, 'renovation')
       ON CONFLICT (id) DO UPDATE SET status = 'draft';`);
@@ -698,6 +700,24 @@ async function runRealSecurityTests() {
       await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`UPDATE public.projects SET status='completed' WHERE id='${projectId}';`));
     } catch (err) { directDenied = err.code === '42501'; }
     if (!directDenied) throw new Error('Owner directly changed project status');
+
+    let emptyPublishRejected = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`SELECT public.publish_project('${projectId}');`));
+    } catch (err) { emptyPublishRejected = err.code === '23514'; }
+    if (!emptyPublishRejected) throw new Error('Project published without a work package');
+
+    await client.query(`INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work)
+      VALUES ('${packageId}', '${projectId}', 'Lifecycle package', 'masonry', 'Lifecycle test', 'Lifecycle test')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = 'draft';`);
+    await client.query(`UPDATE public.project_packages SET status = 'cancelled' WHERE id = '${packageId}';`);
+    let terminalPackageRejected = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`SELECT public.publish_project('${projectId}');`));
+    } catch (err) { terminalPackageRejected = err.code === '23514'; }
+    if (!terminalPackageRejected) throw new Error('Project published with only a cancelled package');
+
+    await client.query(`UPDATE public.project_packages SET status = 'draft' WHERE id = '${packageId}';`);
     const published = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(`SELECT (public.publish_project('${projectId}')).status AS status;`));
     if (published.rows[0]?.status !== 'open_for_proposals') throw new Error('Owner project publication RPC failed');
     let strangerDenied = false;
@@ -705,6 +725,89 @@ async function runRealSecurityTests() {
       await asUser(STRANGER_ID, 'authenticated', () => client.query(`SELECT public.publish_project('${projectId}');`));
     } catch (err) { strangerDenied = err.code === '42501'; }
     if (!strangerDenied) throw new Error('Unrelated user published the project');
+  });
+
+  await test('Contractor Discovery RLS: only approved contractors see open projects and packages', async () => {
+    const projectId = '11111111-1111-1111-1111-111111111196';
+    await client.query(`
+      INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+      VALUES ('${projectId}', '${LANDOWNER_ID}', 'Discovery visibility', 'RLS fixture', 'Cairo', 120, 2, 'renovation', 'open_for_proposals')
+      ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id, status = 'open_for_proposals';
+      INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status, assigned_contractor_id)
+      VALUES
+        ('22222222-2222-2222-2222-222222222296', '${projectId}', 'Open package', 'masonry', 'RLS fixture', 'RLS fixture', 'open', NULL),
+        ('22222222-2222-2222-2222-222222222295', '${projectId}', 'Draft package', 'masonry', 'RLS fixture', 'RLS fixture', 'draft', NULL),
+        ('22222222-2222-2222-2222-222222222294', '${projectId}', 'Assigned package', 'masonry', 'RLS fixture', 'RLS fixture', 'assigned', '${CONTRACTOR1_APPROVED}')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = EXCLUDED.status,
+        assigned_contractor_id = EXCLUDED.assigned_contractor_id;
+    `);
+
+    const approvedProjects = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      `SELECT id FROM public.projects WHERE id = '${projectId}';`
+    ));
+    if (approvedProjects.rows.length !== 1) throw new Error('Approved contractor could not see a project with an open package');
+
+    const approvedPackages = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      `SELECT status FROM public.project_packages WHERE project_id = '${projectId}' ORDER BY status;`
+    ));
+    const visibleStatuses = approvedPackages.rows.map((row) => row.status).sort();
+    if (visibleStatuses.join(',') !== 'assigned,open') {
+      throw new Error(`Approved contractor saw unexpected package statuses: ${visibleStatuses.join(',')}`);
+    }
+
+    const pendingProjects = await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+      `SELECT id FROM public.projects WHERE id = '${projectId}';`
+    ));
+    if (pendingProjects.rows.length !== 1) throw new Error('Authenticated users lost read access to a published project');
+
+    const pendingPackages = await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+      `SELECT id FROM public.project_packages WHERE project_id = '${projectId}';`
+    ));
+    if (pendingPackages.rows.length !== 0) throw new Error('Pending contractor saw packages reserved for eligible contractors');
+
+    const ownerPackages = await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
+      `SELECT status FROM public.project_packages WHERE project_id = '${projectId}';`
+    ));
+    if (ownerPackages.rows.length !== 3) throw new Error('Landowner lost ownership-based access to all packages');
+
+    const adminPackages = await asUser(ADMIN_ID, 'authenticated', () => client.query(
+      `SELECT status FROM public.project_packages WHERE project_id = '${projectId}';`
+    ));
+    if (adminPackages.rows.length !== 3) throw new Error('Admin lost existing administrative access to project packages');
+
+    const draftProjectId = '11111111-1111-1111-1111-111111111194';
+    await client.query(`
+      INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+      VALUES ('${draftProjectId}', '${LANDOWNER_ID}', 'Private draft', 'RLS fixture', 'Cairo', 120, 2, 'renovation', 'draft')
+      ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id, status = 'draft';
+      INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status)
+      VALUES ('22222222-2222-2222-2222-222222222292', '${draftProjectId}', 'Private draft package', 'masonry', 'RLS fixture', 'RLS fixture', 'draft')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = 'draft';
+    `);
+    const strangerDraftProject = await asUser(STRANGER_ID, 'authenticated', () => client.query(
+      `SELECT id FROM public.projects WHERE id = '${draftProjectId}';`
+    ));
+    const strangerDraftPackage = await asUser(STRANGER_ID, 'authenticated', () => client.query(
+      `SELECT id FROM public.project_packages WHERE project_id = '${draftProjectId}';`
+    ));
+    if (strangerDraftProject.rows.length !== 0 || strangerDraftPackage.rows.length !== 0) {
+      throw new Error('Unrelated user saw a private draft project or package');
+    }
+
+    const assignedProjectId = '11111111-1111-1111-1111-111111111195';
+    await client.query(`
+      INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+      VALUES ('${assignedProjectId}', '${LANDOWNER_ID}', 'Assigned execution', 'RLS fixture', 'Cairo', 120, 2, 'renovation', 'in_progress')
+      ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id, status = 'in_progress';
+      INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status, assigned_contractor_id)
+      VALUES ('22222222-2222-2222-2222-222222222293', '${assignedProjectId}', 'Assigned execution package', 'masonry', 'RLS fixture', 'RLS fixture', 'in_progress', '${CONTRACTOR1_APPROVED}')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = EXCLUDED.status,
+        assigned_contractor_id = EXCLUDED.assigned_contractor_id;
+    `);
+    const assignedProject = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      `SELECT id FROM public.projects WHERE id = '${assignedProjectId}';`
+    ));
+    if (assignedProject.rows.length !== 1) throw new Error('Assigned contractor lost access to the project execution record');
   });
 
   await test('Business Update Privileges: Client writes are column-limited and decision fields are RPC-only', async () => {
