@@ -9,7 +9,7 @@ import { contractorProfileSchema, SPECIALIZATION_OPTIONS } from './contractorPro
 
 export function ContractorProfileForm({ profile, onSave, onCancel }) {
 
-  
+
   const [serverError, setServerError] = useState('');
 
   const {

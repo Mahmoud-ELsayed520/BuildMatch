@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -10,7 +10,6 @@ import { proposalService } from '../../services/api/proposalService';
 import { ROUTES } from '../../constants/routes';
 import { Search, FileText, CheckCircle2, Clock } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
-import { ContractorProposalsPage } from './ContractorProposalsPage';
 import { getProposalStatusUi } from './proposalStatus';
 
 function ContractorOverview() {
@@ -143,12 +142,6 @@ function ContractorOverview() {
   );
 }
 
-/**
- * The router currently mounts this component for both /contractor and /contractor/proposals,
- * so the proposals page is chosen here by path until the Project Leader points that route at
- * ContractorProposalsPage directly.
- */
 export function ContractorDashboard() {
-  const { pathname } = useLocation();
-  return pathname === ROUTES.CONTRACTOR_PROPOSALS ? <ContractorProposalsPage /> : <ContractorOverview />;
+  return <ContractorOverview />;
 }

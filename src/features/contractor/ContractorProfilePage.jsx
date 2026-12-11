@@ -51,7 +51,7 @@ export function ContractorProfilePage() {
     loadContractorData();
   }, [loadContractorData]);
 
-  // BM-014: save edited profile (requires contractorService.updateMyProfile from the Project Leader).
+  // The service validates editable fields and relies on the authenticated row policy.
   const handleSaveProfile = async (values) => {
     const updated = await contractorService.updateMyProfile(user.id, {
       business_name: values.business_name,

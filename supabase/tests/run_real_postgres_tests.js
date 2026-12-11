@@ -2,7 +2,7 @@
  * BuildMatch Real PostgreSQL Migration & Security Integration Test Runner
  *
  * Requirements:
- * 1. Executes all 11 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
+ * 1. Executes all 12 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
  * 2. Does NOT contaminate function privileges: verifies native PostgreSQL function grants via has_function_privilege().
  * 3. Tests real concurrent selection using separate PostgreSQL connections and transactions.
  * 4. Tests high-value authorization rules: anonymous denial, multi-tenant storage, KYC privacy, and role protections.
@@ -369,8 +369,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261117181620_harden_business_update_paths.sql');
     await runMigrationFile(client, '20261127130000_close_security_gaps.sql');
     await runMigrationFile(client, '20261211000000_require_package_before_project_publish.sql');
+    await runMigrationFile(client, '20261211010000_submit_proposal_with_boq.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 11 migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 12 migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -525,7 +526,8 @@ async function runRealSecurityTests() {
       'public.decide_change_request(uuid, text, text)',
       'public.publish_project_package(uuid)',
       'public.publish_project(uuid)',
-      'public.withdraw_proposal(uuid)'
+      'public.withdraw_proposal(uuid)',
+      'public.submit_proposal_with_boq(uuid, jsonb, jsonb)'
     ];
 
     for (const fn of sensitiveFunctions) {
@@ -548,6 +550,104 @@ async function runRealSecurityTests() {
     if (pubResAnon.rows[0].can_exec !== true || pubResAuth.rows[0].can_exec !== true) {
       throw new Error('Public contractor profile function must be executable by anon and authenticated');
     }
+  });
+
+  await test('Proposal BOQ RPC: atomic submission requires an eligible approved contractor', async () => {
+    const projectId = '11111111-1111-1111-1111-111111111193';
+    const packageId = '22222222-2222-2222-2222-222222222193';
+    await client.query(`
+      INSERT INTO public.projects (id, owner_id, title, description, city, land_area_sqm, floors_count, construction_type, status)
+      VALUES ('${projectId}', '${LANDOWNER_ID}', 'BOQ submission security', 'RPC fixture', 'Cairo', 100, 2, 'renovation', 'open_for_proposals')
+      ON CONFLICT (id) DO UPDATE SET owner_id = EXCLUDED.owner_id, status = EXCLUDED.status;
+      INSERT INTO public.project_packages (id, project_id, title, category, description, scope_of_work, status)
+      VALUES ('${packageId}', '${projectId}', 'BOQ package', 'masonry', 'RPC fixture', 'RPC fixture', 'open')
+      ON CONFLICT (id) DO UPDATE SET project_id = EXCLUDED.project_id, status = EXCLUDED.status, assigned_contractor_id = NULL;
+    `);
+
+    const proposal = {
+      total_price: 300,
+      currency: 'EGP',
+      proposed_duration_days: 20,
+      scope_summary: 'Complete the masonry scope in the package.',
+      payment_schedule_terms: '50 percent at start and 50 percent at handover.',
+      contractor_id: STRANGER_ID,
+      status: 'accepted',
+      submitted_at: '1900-01-01T00:00:00Z',
+    };
+    const items = [
+      { item_description: 'First BOQ line', quantity: 10, unit: 'm2', unit_price: 10 },
+      { item_description: 'Second BOQ line', quantity: 4, unit: 'm2', unit_price: 50 },
+    ];
+
+    let mismatchedTotalRejected = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+        [packageId, JSON.stringify({ ...proposal, total_price: 301 }), JSON.stringify(items)]
+      ));
+    } catch (err) { mismatchedTotalRejected = err.code === '23514'; }
+    if (!mismatchedTotalRejected) throw new Error('BOQ RPC accepted a proposal total that did not match its line totals');
+    const rolledBack = await client.query(`SELECT count(*)::int AS count FROM public.proposals WHERE package_id = '${packageId}';`);
+    if (rolledBack.rows[0].count !== 0) throw new Error('Invalid BOQ submission left a partial proposal behind');
+
+    const submitted = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      'SELECT (public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb)).id AS id;',
+      [packageId, JSON.stringify(proposal), JSON.stringify(items)]
+    ));
+    const storedProposal = await client.query('SELECT * FROM public.proposals WHERE id = $1;', [submitted.rows[0].id]);
+    const proposalRow = storedProposal.rows[0];
+    if (!proposalRow || proposalRow.status !== 'submitted' || proposalRow.contractor_id !== CONTRACTOR1_APPROVED
+      || proposalRow.submitted_at === null || Number(proposalRow.total_price) !== 300) {
+      throw new Error('BOQ RPC did not submit with authenticated contractor identity and server-owned status');
+    }
+
+    const visibleItems = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      'SELECT count(*)::int AS count, sum(total_price)::numeric AS total FROM public.proposal_items WHERE proposal_id = $1;',
+      [proposalRow.id]
+    ));
+    if (visibleItems.rows[0].count !== 2 || Number(visibleItems.rows[0].total) !== 300) {
+      throw new Error('BOQ RPC failed to persist all proposal items in the same transaction');
+    }
+
+    const strangerProposal = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+      'SELECT id FROM public.proposals WHERE id = $1;', [proposalRow.id]
+    ));
+    if (strangerProposal.rows.length !== 0) throw new Error('Another contractor saw private proposal data');
+
+    let duplicateRejected = false;
+    try {
+      await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+        'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+        [packageId, JSON.stringify(proposal), JSON.stringify(items)]
+      ));
+    } catch (err) { duplicateRejected = err.code === '23505'; }
+    if (!duplicateRejected) throw new Error('Contractor submitted a second active proposal for the same package');
+    const afterDuplicate = await client.query(
+      `SELECT count(*)::int AS count FROM public.proposals WHERE package_id = '${packageId}' AND contractor_id = '${CONTRACTOR1_APPROVED}';`
+    );
+    if (afterDuplicate.rows[0].count !== 1) throw new Error('Rejected duplicate submission left an extra proposal');
+
+    await client.query(`UPDATE public.project_packages SET status = 'closed' WHERE id = '${packageId}';`);
+    let closedPackageRejected = false;
+    try {
+      await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+        'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+        [packageId, JSON.stringify(proposal), JSON.stringify(items)]
+      ));
+    } catch (err) { closedPackageRejected = err.code === '42501'; }
+    if (!closedPackageRejected) throw new Error('Approved contractor submitted a proposal to a closed package');
+
+    let pendingContractorRejected = false;
+    try {
+      await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+        'SELECT public.submit_proposal_with_boq($1, $2::jsonb, $3::jsonb);',
+        [packageId, JSON.stringify(proposal), JSON.stringify(items)]
+      ));
+    } catch (err) { pendingContractorRejected = err.code === '42501'; }
+    if (!pendingContractorRejected) throw new Error('Unverified contractor submitted a proposal');
+
+    const assigned = await client.query(`SELECT assigned_contractor_id FROM public.project_packages WHERE id = '${packageId}';`);
+    if (assigned.rows[0].assigned_contractor_id !== null) throw new Error('Proposal submission self-assigned the contractor');
   });
 
   await test('Function Hardening: exposed helpers are invoker wrappers and private definers have fixed paths', async () => {
@@ -968,6 +1068,26 @@ async function runRealSecurityTests() {
     if (res.rows.length !== 1 || !res.rows[0].phone) {
       throw new Error('Owner should see their own complete profile with phone number');
     }
+  });
+
+  await test('Contractor Profile RLS: profile edits stay owner-scoped and verification stays admin-controlled', async () => {
+    const unrelatedUpdate = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
+      `UPDATE public.contractor_profiles SET business_name = 'Unauthorized edit' WHERE id = '${CONTRACTOR3_APPROVED}' RETURNING id;`
+    ));
+    if (unrelatedUpdate.rows.length !== 0) throw new Error('Contractor updated another contractor profile');
+
+    let verificationUpdateDenied = false;
+    try {
+      await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+        `UPDATE public.contractor_profiles SET verification_status = 'approved' WHERE id = '${CONTRACTOR2_PENDING}';`
+      ));
+    } catch (err) { verificationUpdateDenied = err.code === '42501'; }
+    if (!verificationUpdateDenied) throw new Error('Contractor changed their admin-controlled verification status');
+
+    const pending = await client.query(
+      `SELECT verification_status FROM public.contractor_profiles WHERE id = '${CONTRACTOR2_PENDING}';`
+    );
+    if (pending.rows[0]?.verification_status !== 'pending') throw new Error('Rejected verification edit changed the contractor status');
   });
 
   await test('View Security: contractor_public_directory has security_invoker = true', async () => {

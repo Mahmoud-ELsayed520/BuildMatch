@@ -47,6 +47,12 @@ describe('proposalFormSchema', () => {
     expect(proposalFormSchema.safeParse(bad({ unit_price: '-1' })).success).toBe(false);
   });
 
+  it('rejects BOQ quantity or unit price precision the database would round', () => {
+    const bad = (patch) => ({ ...validValues(), boq_items: [{ item_description: 'بند', quantity: '1', unit: 'م²', unit_price: '5', ...patch }] });
+    expect(proposalFormSchema.safeParse(bad({ quantity: '1.005' })).success).toBe(false);
+    expect(proposalFormSchema.safeParse(bad({ unit_price: '5.001' })).success).toBe(false);
+  });
+
   it('rejects a proposal whose BOQ total is zero', () => {
     const values = { ...validValues(), boq_items: [{ item_description: 'بند مجاني', quantity: '1', unit: 'م²', unit_price: '0' }] };
     expect(proposalFormSchema.safeParse(values).success).toBe(false);

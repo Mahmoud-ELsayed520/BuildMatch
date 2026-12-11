@@ -30,6 +30,41 @@ describe('proposalService write contracts', () => {
     });
   });
 
+  it('submits proposal and BOQ together through the authenticated database RPC', async () => {
+    const row = { id: 'proposal-2', contractor_id: 'contractor-1', status: 'submitted' };
+    supabase.rpc.mockResolvedValue({ data: row, error: null });
+
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 2500,
+      currency: 'EGP',
+      proposed_duration_days: 25,
+      scope_summary: 'Complete the approved masonry scope.',
+      payment_schedule_terms: '50 percent at start and balance at handover.',
+      status: 'accepted',
+      contractor_id: 'another-contractor',
+    }, [{ item_description: 'Masonry', quantity: 10, unit: 'm2', unit_price: 250, total_price: 2500 }]))
+      .resolves.toEqual(row);
+
+    expect(supabase.rpc).toHaveBeenCalledWith('submit_proposal_with_boq', {
+      p_package_id: 'package-2',
+      p_proposal: {
+        total_price: 2500,
+        currency: 'EGP',
+        proposed_duration_days: 25,
+        scope_summary: 'Complete the approved masonry scope.',
+        payment_schedule_terms: '50 percent at start and balance at handover.',
+      },
+      p_items: [{ item_description: 'Masonry', quantity: 10, unit: 'm2', unit_price: 250, total_price: 2500 }],
+    });
+  });
+
+  it('surfaces proposal BOQ RPC errors', async () => {
+    const error = { code: '42501' };
+    supabase.rpc.mockResolvedValue({ data: null, error });
+
+    await expect(proposalService.submitProposalWithBoq('package-2', {}, [])).rejects.toBe(error);
+  });
+
   it('updates only documented proposal fields for the current contractor', async () => {
     const row = { id: 'proposal-1', total_price: 1200 };
     const single = vi.fn().mockResolvedValue({ data: row, error: null });

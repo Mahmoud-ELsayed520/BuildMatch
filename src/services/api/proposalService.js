@@ -56,6 +56,17 @@ export const proposalService = {
     return data;
   },
 
+  async submitProposalWithBoq(packageId, proposalData, items) {
+    const { data, error } = await supabase.rpc('submit_proposal_with_boq', {
+      p_package_id: packageId,
+      p_proposal: pickProposalFields(proposalData),
+      p_items: items,
+    });
+
+    if (error) throw error;
+    return data;
+  },
+
   async updateMyProposal(proposalId, updates) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Unauthenticated');
