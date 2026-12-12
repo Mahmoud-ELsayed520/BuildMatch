@@ -3,6 +3,8 @@
 **Date:** 2026-11-27
 **Overall status: REMOTE DATABASE BLOCKED.** Local security, application, and team-handoff work is implemented and verified. Hosted schema hardening, hosted Auth/email checks, a verified recovery point, GitHub remote verification, and production deployment have not been completed. Do not route real users to the current remote backend on the assumption that the local migration state is deployed.
 
+> Historical snapshot: the later [production authentication investigation](../PRODUCTION_AUTH_DEPLOYMENT_REPORT.md) records the Vercel SPA routing fix and a successful Production deployment. This report's deployment/configuration statements describe its own earlier checkpoint; account-level sign-in and current hosted database state remain unverified.
+
 ## Database and migrations
 
 The local migration chain has ten files, in order:

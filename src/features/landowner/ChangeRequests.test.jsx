@@ -95,6 +95,20 @@ describe('ChangeRequests', () => {
     expect(screen.getByText('تأكيد الموافقة').closest('button').disabled).toBe(false);
   });
 
+  it('shows the completed-package approval rule without exposing backend details', async () => {
+    executionService.decideChangeRequest.mockRejectedValue({
+      code: 'BM001',
+      message: 'Change Request approval is not permitted after package completion',
+    });
+    render(<ChangeRequests packageId="p1" />);
+    fireEvent.click(await screen.findByText('موافقة'));
+    fireEvent.click(screen.getByText('تأكيد الموافقة'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('لا يمكن اعتماد طلب التغيير بعد اكتمال حزمة العمل.');
+    expect(screen.queryByText(/Change Request approval is not permitted/)).toBeNull();
+    expect(screen.getByText('تأكيد الموافقة').closest('button').disabled).toBe(false);
+  });
+
   it('shows an empty state and a load error with retry', async () => {
     executionService.getChangeRequests.mockResolvedValueOnce([]);
     render(<ChangeRequests packageId="p1" />);

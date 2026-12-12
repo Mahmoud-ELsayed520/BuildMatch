@@ -63,6 +63,11 @@ describe('Navbar logo navigation', () => {
     expect(screen.getByTestId('current-path')).toHaveTextContent('/landowner');
   });
 
+  it('shows the authenticated landowner contractor directory link', () => {
+    renderNavbar(signedIn({ isLandowner: true }));
+    expect(screen.getByRole('link', { name: 'دليل المقاولين' })).toHaveAttribute('href', '/contractors');
+  });
+
   it('takes an authenticated contractor to the contractor dashboard', () => {
     renderNavbar(signedIn({ isContractor: true }));
     clickLogo();
@@ -97,5 +102,14 @@ describe('Navbar logo navigation', () => {
     fireEvent.click(container.querySelector('button'));
     await waitFor(() => expect(auth.logout).toHaveBeenCalledOnce());
     expect(screen.getByTestId('current-path')).toHaveTextContent('/login');
+  });
+
+  it('returns to login even if provider logout fails', async () => {
+    const auth = signedIn({ isLandowner: true, logout: vi.fn().mockRejectedValue(new Error('network unavailable')) });
+    const { container } = renderNavbar(auth);
+
+    fireEvent.click(container.querySelector('button'));
+
+    await waitFor(() => expect(screen.getByTestId('current-path')).toHaveTextContent('/login'));
   });
 });

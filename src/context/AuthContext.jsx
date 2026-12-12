@@ -1,7 +1,6 @@
 import React, { createContext, useState, useEffect, useContext, useRef } from 'react';
 import { supabase } from '../services/supabase/client';
 import { authService } from '../services/api/authService';
-import { ROUTES } from '../constants/routes';
 
 export const AuthContext = createContext(null);
 
@@ -19,6 +18,16 @@ export function AuthProvider({ children }) {
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [emailConfirmed, setEmailConfirmed] = useState(false);
   const profileRequest = useRef(0);
+  const profileLoadedUserId = useRef(null);
+  const profileStatusRef = useRef('loading');
+  const recoveryUserId = useRef(null);
+  const currentUserId = useRef(null);
+
+  const setProfileState = (status, profileValue = null) => {
+    profileStatusRef.current = status;
+    setProfileStatus(status);
+    setProfile(profileValue);
+  };
 
   useEffect(() => {
     let active = true;
@@ -27,34 +36,81 @@ export function AuthProvider({ children }) {
     const applyAuthEvent = (event, session) => {
       if (!active) return;
 
-      // The client refreshes the token itself. Keep the established profile
-      // and route state stable instead of starting another profile read.
-      if (event === 'TOKEN_REFRESHED') {
-        if (session?.user) setUser(session.user);
+      if (event === 'SIGNED_OUT') {
+        profileRequest.current += 1;
+        profileLoadedUserId.current = null;
+        recoveryUserId.current = null;
+        currentUserId.current = null;
+        setPasswordRecovery(false);
+        setEmailConfirmed(false);
+        setUser(null);
+        setProfileState('signed_out', null);
+        setLoading(false);
         return;
       }
 
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
-      else if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') setPasswordRecovery(false);
+      if (event === 'PASSWORD_RECOVERY') {
+        if (session?.user?.id) {
+          recoveryUserId.current = session.user.id;
+          setPasswordRecovery(true);
+        }
+      }
 
-      if (event === 'SIGNED_IN' && window.location.pathname === ROUTES.EMAIL_CONFIRMED) {
-        setEmailConfirmed(true);
-      } else if (event === 'SIGNED_OUT') {
+      if (recoveryUserId.current
+        && session?.user?.id
+        && recoveryUserId.current !== session.user.id) {
+        recoveryUserId.current = null;
+        setPasswordRecovery(false);
+      }
+
+      if (event === 'USER_UPDATED'
+        && currentUserId.current
+        && session?.user?.id
+        && currentUserId.current !== session.user.id) {
+        return;
+      }
+
+      if (event === 'USER_UPDATED') {
+        if (!currentUserId.current
+          || !session?.user?.id
+          || currentUserId.current === session.user.id) {
+          setEmailConfirmed(Boolean(session?.user?.email_confirmed_at));
+        }
+      } else if (session?.user) {
+        setEmailConfirmed(Boolean(session.user.email_confirmed_at));
+      } else {
         setEmailConfirmed(false);
       }
 
       const requestId = ++profileRequest.current;
       if (!session?.user) {
         setUser(null);
-        setProfile(null);
-        setProfileStatus('signed_out');
+        profileLoadedUserId.current = null;
+        setProfileState('signed_out', null);
         setLoading(false);
         return;
       }
 
       setUser(session.user);
-      setProfile(null);
-      setProfileStatus('loading');
+      if (event !== 'USER_UPDATED'
+        || !currentUserId.current
+        || currentUserId.current === session.user.id) {
+        currentUserId.current = session.user.id;
+      }
+      if (event === 'PASSWORD_RECOVERY') {
+        setLoading(false);
+        return;
+      }
+
+      const forceProfileReload = event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED';
+      if (!forceProfileReload
+        && profileLoadedUserId.current === session.user.id
+        && profileStatusRef.current === 'ready') {
+        setLoading(false);
+        return;
+      }
+
+      setProfileState('loading', null);
       setLoading(true);
 
       // Do not call another Supabase API from inside onAuthStateChange. Auth
@@ -69,13 +125,18 @@ export function AuthProvider({ children }) {
             .maybeSingle();
           if (error) throw error;
           if (active && requestId === profileRequest.current) {
-            setProfile(data || null);
-            setProfileStatus(data ? 'ready' : 'missing');
+            if (data) {
+              profileLoadedUserId.current = session.user.id;
+              setProfileState('ready', data);
+            } else {
+              profileLoadedUserId.current = null;
+              setProfileState('missing', null);
+            }
           }
         } catch {
           if (active && requestId === profileRequest.current) {
-            setProfile(null);
-            setProfileStatus('error');
+            profileLoadedUserId.current = null;
+            setProfileState('error', null);
           }
         } finally {
           if (active && requestId === profileRequest.current) setLoading(false);
@@ -91,7 +152,9 @@ export function AuthProvider({ children }) {
       if (active && profileRequest.current === 0) applyAuthEvent('INITIAL_SESSION', session);
     }).catch(() => {
       if (active && profileRequest.current === 0) {
-        setProfileStatus('error');
+        profileLoadedUserId.current = null;
+        setUser(null);
+        setProfileState('error', null);
         setLoading(false);
       }
     });
@@ -107,53 +170,61 @@ export function AuthProvider({ children }) {
 
   const login = async (credentials) => {
     const authData = await authService.login(credentials);
+    const requestId = ++profileRequest.current;
+    currentUserId.current = authData.user?.id || null;
     let current;
     try {
       current = await authService.getCurrentProfile();
     } catch {
       setUser(authData.user || null);
-      setProfile(null);
-      setProfileStatus('error');
+      profileLoadedUserId.current = null;
+      setProfileState('error', null);
       setLoading(false);
       throw profileError('profile_unavailable');
     }
     if (!current?.profile || current.id !== authData.user?.id) {
       setUser(authData.user || null);
-      setProfile(null);
-      setProfileStatus('missing');
+      profileLoadedUserId.current = null;
+      setProfileState('missing', null);
       setLoading(false);
       throw profileError('profile_not_found');
     }
 
-    setUser(authData.user);
-    setProfile(current.profile);
-    setProfileStatus('ready');
-    setLoading(false);
+    if (requestId === profileRequest.current) {
+      profileLoadedUserId.current = authData.user.id;
+      setUser(authData.user);
+      setProfileState('ready', current.profile);
+      setLoading(false);
+    }
     return { ...authData, profile: current.profile };
   };
 
   const register = async (userData) => {
     const authData = await authService.register(userData);
     if (!authData.session) return { ...authData, profileStatus: 'pending_confirmation' };
+    const requestId = ++profileRequest.current;
+    currentUserId.current = authData.user?.id || null;
 
     try {
       const current = await authService.getCurrentProfile();
       if (!current?.profile || current.id !== authData.user.id) {
         setUser(authData.user);
-        setProfile(null);
-        setProfileStatus('missing');
+        profileLoadedUserId.current = null;
+        setProfileState('missing', null);
         setLoading(false);
         return { ...authData, profileStatus: 'missing' };
       }
-      setUser(authData.user);
-      setProfile(current.profile);
-      setProfileStatus('ready');
-      setLoading(false);
+      if (requestId === profileRequest.current) {
+        profileLoadedUserId.current = authData.user.id;
+        setUser(authData.user);
+        setProfileState('ready', current.profile);
+        setLoading(false);
+      }
       return { ...authData, profile: current.profile, profileStatus: 'ready' };
     } catch {
       setUser(authData.user);
-      setProfile(null);
-      setProfileStatus('error');
+      profileLoadedUserId.current = null;
+      setProfileState('error', null);
       setLoading(false);
       return { ...authData, profileStatus: 'error' };
     }
@@ -163,25 +234,25 @@ export function AuthProvider({ children }) {
     if (!user) return null;
     const requestId = ++profileRequest.current;
     setLoading(true);
-    setProfileStatus('loading');
+    setProfileState('loading', null);
     try {
       const current = await authService.getCurrentProfile();
       if (!current?.profile || current.id !== user.id) {
         if (requestId === profileRequest.current) {
-          setProfile(null);
-          setProfileStatus('missing');
+          profileLoadedUserId.current = null;
+          setProfileState('missing', null);
         }
         return null;
       }
       if (requestId === profileRequest.current) {
-        setProfile(current.profile);
-        setProfileStatus('ready');
+        profileLoadedUserId.current = user.id;
+        setProfileState('ready', current.profile);
       }
       return current.profile;
     } catch {
       if (requestId === profileRequest.current) {
-        setProfile(null);
-        setProfileStatus('error');
+        profileLoadedUserId.current = null;
+        setProfileState('error', null);
       }
       return null;
     } finally {
@@ -190,17 +261,33 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    await authService.logout();
-    profileRequest.current += 1;
-    setUser(null);
-    setProfile(null);
-    setProfileStatus('signed_out');
-    setPasswordRecovery(false);
+    try {
+      await authService.logout();
+    } finally {
+      profileRequest.current += 1;
+      profileLoadedUserId.current = null;
+      recoveryUserId.current = null;
+      currentUserId.current = null;
+      setUser(null);
+      setProfileState('signed_out', null);
+      setPasswordRecovery(false);
+      setEmailConfirmed(false);
+    }
   };
 
   const requestPasswordReset = async (email) => authService.requestPasswordReset(email);
   const resendSignupConfirmation = async (email) => authService.resendSignupConfirmation(email);
-  const updatePassword = async (password) => authService.updatePassword(password);
+  const updatePassword = async (password) => {
+    if (!passwordRecovery) {
+      const error = new Error('A password recovery session is required.');
+      error.code = 'recovery_session_required';
+      throw error;
+    }
+    const result = await authService.updatePassword(password);
+    recoveryUserId.current = null;
+    setPasswordRecovery(false);
+    return result;
+  };
 
   const role = profile?.role || null;
   const isLandowner = role === 'landowner';

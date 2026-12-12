@@ -8,7 +8,11 @@ export const authService = {
       email,
       password,
       options: {
-        emailRedirectTo: getAuthRedirectUrl(ROUTES.EMAIL_CONFIRMED),
+        emailRedirectTo: getAuthRedirectUrl(
+          ROUTES.EMAIL_CONFIRMED,
+          window.location.origin,
+          import.meta.env.VITE_APP_URL,
+        ),
         data: {
           full_name: fullName,
           role,
@@ -34,7 +38,13 @@ export const authService = {
     const { data, error } = await supabase.auth.resend({
       type: 'signup',
       email,
-      options: { emailRedirectTo: getAuthRedirectUrl(ROUTES.EMAIL_CONFIRMED) },
+      options: {
+        emailRedirectTo: getAuthRedirectUrl(
+          ROUTES.EMAIL_CONFIRMED,
+          window.location.origin,
+          import.meta.env.VITE_APP_URL,
+        ),
+      },
     });
     if (error) throw error;
     return data;
@@ -50,12 +60,16 @@ export const authService = {
   },
 
   async logout() {
-    const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
   },
 
   async requestPasswordReset(email) {
-    const redirectTo = getAuthRedirectUrl(ROUTES.RESET_PASSWORD);
+    const redirectTo = getAuthRedirectUrl(
+      ROUTES.RESET_PASSWORD,
+      window.location.origin,
+      import.meta.env.VITE_APP_URL,
+    );
     const { data, error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
     if (error) throw error;
     return data;

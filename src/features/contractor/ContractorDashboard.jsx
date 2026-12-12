@@ -10,23 +10,27 @@ import { proposalService } from '../../services/api/proposalService';
 import { ROUTES } from '../../constants/routes';
 import { Search, FileText, CheckCircle2, Clock } from 'lucide-react';
 import { formatCurrency } from '../../utils/formatters';
+import { parseSupabaseError } from '../../utils/errors';
 import { getProposalStatusUi } from './proposalStatus';
 
 function ContractorOverview() {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const loadData = async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      setProposals((await proposalService.getMyProposals()) || []);
+    } catch (err) {
+      setLoadError(parseSupabaseError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        const data = await proposalService.getMyProposals();
-        setProposals(data || []);
-      } catch (err) {
-        console.error('Error fetching contractor proposals:', err);
-      } finally {
-        setLoading(false);
-      }
-    }
     loadData();
   }, []);
 
@@ -44,6 +48,13 @@ function ContractorOverview() {
           </Link>
         }
       />
+
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <span>{loadError}</span>
+          <Button size="sm" variant="outline" onClick={loadData}>إعادة المحاولة</Button>
+        </div>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

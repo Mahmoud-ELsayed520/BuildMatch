@@ -59,7 +59,7 @@ export function ContractorProfilePage() {
       years_of_experience: values.years_of_experience,
       specializations: values.specializations,
     });
-    setProfile(updated);
+    setProfile((current) => ({ ...current, ...updated }));
     setEditing(false);
     showNotification('تم حفظ بيانات الملف بنجاح', 'success');
   };

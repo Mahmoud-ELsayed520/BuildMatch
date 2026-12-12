@@ -21,8 +21,11 @@ const ProposalComparisonPage = React.lazy(() => import('../../features/landowner
 const ContractorDashboard = React.lazy(() => import('../../features/contractor/ContractorDashboard').then((module) => ({ default: module.ContractorDashboard })));
 const ContractorProposalsPage = React.lazy(() => import('../../features/contractor/ContractorProposalsPage').then((module) => ({ default: module.ContractorProposalsPage })));
 const ContractorDiscoveryPage = React.lazy(() => import('../../features/contractor/ContractorDiscoveryPage').then((module) => ({ default: module.ContractorDiscoveryPage })));
+const ContractorDirectoryPage = React.lazy(() => import('../../features/contractor/ContractorDirectoryPage').then((module) => ({ default: module.ContractorDirectoryPage })));
+const PublicContractorProfilePage = React.lazy(() => import('../../features/contractor/PublicContractorProfilePage').then((module) => ({ default: module.PublicContractorProfilePage })));
 const ContractorProfilePage = React.lazy(() => import('../../features/contractor/ContractorProfilePage').then((module) => ({ default: module.ContractorProfilePage })));
 const ExecutionDashboard = React.lazy(() => import('../../features/execution/ExecutionDashboard').then((module) => ({ default: module.ExecutionDashboard })));
+const ExecutionPackagePage = React.lazy(() => import('../../features/execution/ExecutionPackagePage').then((module) => ({ default: module.ExecutionPackagePage })));
 const AdminDashboard = React.lazy(() => import('../../features/admin/AdminDashboard').then((module) => ({ default: module.AdminDashboard })));
 
 import { ProtectedRoute } from '../../components/common/ProtectedRoute';
@@ -41,6 +44,14 @@ export const routesConfig = [
       {
         path: ROUTES.CONTRACTOR_DISCOVERY,
         element: <ProtectedRoute><RoleGuard allowedRoles={[USER_ROLES.CONTRACTOR]}><ContractorDiscoveryPage /></RoleGuard></ProtectedRoute>,
+      },
+      {
+        path: ROUTES.CONTRACTOR_DIRECTORY,
+        element: <ProtectedRoute><RoleGuard allowedRoles={[USER_ROLES.LANDOWNER]}><ContractorDirectoryPage /></RoleGuard></ProtectedRoute>,
+      },
+      {
+        path: ROUTES.CONTRACTOR_PUBLIC_PROFILE,
+        element: <ProtectedRoute><RoleGuard allowedRoles={[USER_ROLES.LANDOWNER]}><PublicContractorProfilePage /></RoleGuard></ProtectedRoute>,
       },
       { path: '*', element: <NotFoundPage /> },
     ],
@@ -143,7 +154,7 @@ export const routesConfig = [
         path: ROUTES.EXECUTION_PACKAGE,
         element: (
           <RoleGuard allowedRoles={[USER_ROLES.LANDOWNER, USER_ROLES.CONTRACTOR, USER_ROLES.ADMIN]}>
-            <ExecutionDashboard />
+            <ExecutionPackagePage />
           </RoleGuard>
         ),
       },
@@ -159,6 +170,38 @@ export const routesConfig = [
       },
       {
         path: ROUTES.ADMIN_VERIFICATIONS,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
+            <AdminDashboard />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: ROUTES.ADMIN_USERS,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
+            <AdminDashboard />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: ROUTES.ADMIN_PROJECTS,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
+            <AdminDashboard />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: ROUTES.ADMIN_REPORTS,
+        element: (
+          <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
+            <AdminDashboard />
+          </RoleGuard>
+        ),
+      },
+      {
+        path: ROUTES.ADMIN_AUDIT_LOGS,
         element: (
           <RoleGuard allowedRoles={[USER_ROLES.ADMIN]}>
             <AdminDashboard />

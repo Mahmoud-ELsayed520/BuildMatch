@@ -131,7 +131,10 @@ describe('ExecutionPackagePage (BM-019 details)', () => {
   });
 
   it('shows a loading indicator while fetching', () => {
-    getPackageById.mockReturnValue(new Promise(() => {}));
+    const pending = new Promise(() => {});
+    getPackageById.mockReturnValue(pending);
+    getMilestones.mockReturnValue(pending);
+    getChangeRequests.mockReturnValue(pending);
     renderPage();
     expect(screen.getByRole('status')).toBeInTheDocument();
   });

@@ -21,7 +21,7 @@ export const packageService = {
   async getPackageById(packageId) {
     const { data, error } = await supabase
       .from('project_packages')
-      .select('*, projects(*), assigned_contractor:contractor_profiles(*), milestones(*)')
+      .select('*, projects(*), assigned_contractor:contractor_profiles(id, business_name, verification_status), milestones(*)')
       .eq('id', packageId)
       .single();
 

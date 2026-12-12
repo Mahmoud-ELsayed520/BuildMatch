@@ -7,6 +7,25 @@ export default {
   theme: {
     extend: {
       colors: {
+        foundation: {
+          text: '#0F172A',
+          surface: '#FFFFFF',
+          primary: '#1E3A8A',
+          accent: '#D97706',
+          background: '#F8FAFC',
+          border: '#E2E8F0',
+          pending: '#64748B',
+          active: '#2563EB',
+          success: '#16A34A',
+          danger: '#DC2626',
+          secondary: '#475569',
+          'success-text': '#166534',
+          'review-text': '#92400E',
+          'success-tint': '#F0FDF4',
+          'review-tint': '#FFFBEB',
+          'active-tint': '#EFF6FF',
+          'danger-tint': '#FEF2F2',
+        },
         brand: {
           50: '#f0f7ff',
           100: '#e0effe',
@@ -23,7 +42,10 @@ export default {
           amber: '#f59e0b',
           stone: '#78716c',
           slate: '#334155',
-        }
+        },
+      },
+      fontFamily: {
+        sans: ['Cairo', 'Inter', 'Arial', 'sans-serif'],
       },
     },
   },

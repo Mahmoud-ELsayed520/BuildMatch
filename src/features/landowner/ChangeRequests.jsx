@@ -55,8 +55,7 @@ export function ChangeRequests({ packageId, onDecided }) {
     try {
       await executionService.decideChangeRequest(pending.request.id, pending.decision, notes);
     } catch (err) {
-      // The RPC currently raises several business failures with P0001, so
-      // show the safe generic message instead of interpreting server prose.
+      // Map database failures to curated user-facing messages.
       setDecisionError(parseSupabaseError(err));
       submittingRef.current = false;
       setDeciding(false);

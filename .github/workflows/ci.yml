@@ -29,8 +29,8 @@ jobs:
       - name: Run production build
         run: npm run build
         env:
-          VITE_SUPABASE_URL: https://mock-placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: mock-placeholder-key
+          VITE_SUPABASE_URL: https://ci-buildmatch.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-public-anon-key
 
   windows-tests:
     runs-on: windows-latest
@@ -53,5 +53,5 @@ jobs:
       - name: Run unit and PostgreSQL safety tests
         run: npm run test
         env:
-          VITE_SUPABASE_URL: https://mock-placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: mock-placeholder-key
+          VITE_SUPABASE_URL: https://ci-buildmatch.supabase.co
+          VITE_SUPABASE_ANON_KEY: ci-public-anon-key

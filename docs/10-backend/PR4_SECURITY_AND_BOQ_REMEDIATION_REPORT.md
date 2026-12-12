@@ -1,6 +1,6 @@
 # PR #4 Security and BOQ Remediation Report
 
-**Status: `REMEDIATION AND WINDOWS CI PASSED — FINAL DOCUMENTATION UPDATE`**
+**Status: Historical remediation record; the current repository/readiness state is in [the full project audit](../FULL_PROJECT_AUDIT_AND_REMEDIATION_REPORT.md).**
 
 ## Commit and branch state
 
@@ -8,10 +8,12 @@
 - HEAD before this documentation correction: `ce157ce916bd59cfed6ad2390f0f44086c43f5fc`.
 - Earlier contractor remediation commit: `76bf75543f6d00137a539daa9cd55762e103a522`.
 - Latest Windows CI commit at the time of this validation: `ce157ce916bd59cfed6ad2390f0f44086c43f5fc`.
-- At the pre-correction checkpoint, PR #4 was open, targeted `develop`, and had head `ce157ce`. This report is included in the final documentation-only commit that advances that head; the report intentionally does not embed its own commit SHA.
+- At the pre-correction checkpoint, PR #4 was open, targeted `develop`, and had head `ce157ce`. The original documentation-only correction was included in a commit that advanced that head; the report intentionally does not embed its own commit SHA.
+- PR #4 was subsequently merged into `develop` at `d007341838631a7ede397f387c463170e0e928d0` and is now closed. PR #3 remains open against `main`. The merge happened after the documentation correction recorded here.
+- This report’s validation claims are historical and tied to the commits/states explicitly named below; they do not represent validation of the current uncommitted audit changes or the three newer migrations.
 - New migration: `supabase/migrations/20261211020000_enforce_rpc_only_proposal_submission.sql`.
-- The final correction changes only this report. It does not modify application code, SQL migrations, tests, CI workflow, or configuration.
-- PR #3 and the original teammate branch remain untouched. No merge is performed.
+- The original final correction changed only this report. It did not modify application code, SQL migrations, tests, CI workflow, or configuration.
+- PR #3 and the original teammate branch remain untouched. No merge was performed as part of the original documentation-only correction.
 
 ## Latest Windows CI results on `ce157ce`
 
@@ -127,4 +129,4 @@ In the earlier remediation validation, the focused tests passed (16/16), the rea
 
 No Production Supabase migration was applied, and no Production Supabase data or schema was modified. The new migration requires a separate review and explicit release approval before any production deployment.
 
-The final documentation-only commit for this correction updates PR #4's head. PR #4 remains open and unmerged.
+The original documentation-only commit updated PR #4's head. PR #4 is now merged and closed; no merge was performed as part of that documentation correction. The current audit has not created a commit or pushed changes.

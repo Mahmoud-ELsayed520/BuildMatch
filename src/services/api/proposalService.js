@@ -25,7 +25,7 @@ export const proposalService = {
   async getProposalsForPackage(packageId) {
     const { data, error } = await supabase
       .from('proposals')
-      .select('*, contractor:contractor_profiles(*), proposal_items(*)')
+      .select('*, contractor:contractor_profiles(id, business_name, verification_status, years_of_experience), proposal_items(*)')
       .eq('package_id', packageId)
       .order('total_price', { ascending: true });
 

@@ -1,13 +1,26 @@
 # PostgreSQL 17.12 local validation
 
+## Phase 1B verified rerun (2026-12-11)
+
+PostgreSQL 17.12 binaries were found in an isolated local binary directory outside the repository; `postgres.exe --version` reported PostgreSQL 17.12 and `postgres.exe`, `initdb.exe`, and `psql.exe` had valid Authenticode signatures.
+
+- Fresh cluster: a dedicated temporary directory outside the repository
+- Loopback: `127.0.0.1`
+- Port: `55417`
+- Test database: `buildmatch_real_test`
+- Cluster owner: `postgres`
+- PostgreSQL 18 was not used.
+- The harness applied all 22 migrations and seed in two clean cycles.
+- Both cycles passed with 53/53 database security assertions.
+
 **Date:** 2026-11-27
 **Result:** **POSTGRESQL 17.12 LOCAL VALIDATION PASSED**
 **Scope:** isolated local Windows runtime and BuildMatch's real-PostgreSQL test harness. Environment setup did not change application or migration files. Later closure work added a forward migration and focused service/test changes; no remote database or Auth/SMTP setting was changed.
 
 ## Initial state and safety baseline
 
-- Windows host already had PostgreSQL 18.6 at `C:\Program Files\PostgreSQL\18`.
-- Service `postgresql-x64-18` was `Running`, `Automatic`; service command uses `C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe` and data directory `C:\Program Files\PostgreSQL\18\data`.
+- Windows host already had PostgreSQL 18.6 in its standard Windows installation directory.
+- Service `postgresql-x64-18` was `Running`, `Automatic`; its executable and data directories remained separate from the temporary PostgreSQL 17.12 cluster.
 - TCP port 5432 responded; TCP port 5433 was free.
 - No PostgreSQL 17 installation or data directory was present in the inspected locations.
 - `winget.exe` could not be run in this environment (`The file cannot be accessed by the system`). The prior EDB installer/HEAD 403 issue was not bypassed.
@@ -29,15 +42,15 @@ Sources: [PostgreSQL Windows downloads](https://www.postgresql.org/download/wind
 
 ## Isolated PostgreSQL 17 environment
 
-- Extracted binary root: `C:\Users\PC\AppData\Local\Temp\BuildMatch-PostgreSQL-17.12-2\pgsql`
-- Migration/security test data directory: `C:\Users\PC\AppData\Local\Temp\BuildMatch-PG17-Validation-20261127`
-- Live local connection-check data directory: `C:\Users\PC\AppData\Local\Temp\BuildMatch-PG17-Connection-20261127`
+- Extracted binary root: a temporary directory outside the repository
+- Migration/security test data directory: a separate temporary directory outside the repository
+- Live local connection-check data directory: a separate temporary directory outside the repository
 - PostgreSQL 17 is not installed as a Windows service. A local-only instance is running directly from `postgres.exe`, bound to `127.0.0.1:5433`. Its data is separate from PostgreSQL 18 and from the repository.
 - `postgres.exe --version`: PostgreSQL 17.12
 - `psql.exe --version`: PostgreSQL 17.12
 - `pg_ctl.exe --version`: PostgreSQL 17.12
 - `initdb.exe --version`: PostgreSQL 17.12
-- Live query output confirmed `version() = PostgreSQL 17.12`, `data_directory = C:/Users/PC/AppData/Local/Temp/BuildMatch-PG17-Connection-20261127`, `listen_addresses = 127.0.0.1`, and `port = 5433`.
+- Live query output confirmed `version() = PostgreSQL 17.12`, a temporary `data_directory` outside the repository, `listen_addresses = 127.0.0.1`, and `port = 5433`.
 - `Test-NetConnection` confirmed both 5433 and PostgreSQL 18's 5432 respond.
 
 The PG17 cluster is disposable and uses local trust authentication, bound only to loopback. Do not place real/project data in it. The `pg_ctl start` path emitted Windows restricted-token error 87 in this sandbox; the existing test harness successfully starts its child server directly, and a separate direct `postgres.exe` instance was independently queried with `psql`. No Windows service or firewall change was made.
@@ -47,8 +60,8 @@ The PG17 cluster is disposable and uses local trust authentication, bound only t
 Command used:
 
 ```powershell
-$env:PG_BIN = 'C:\Users\PC\AppData\Local\Temp\BuildMatch-PostgreSQL-17.12-2\pgsql\bin'
-$env:PG_DATA_DIR = 'C:\Users\PC\AppData\Local\Temp\BuildMatch-PG17-Validation-20261127'
+$env:PG_BIN = '<isolated PostgreSQL 17.12 binary directory>\bin'
+$env:PG_DATA_DIR = '<fresh temporary test directory>'
 $env:PG_PORT = '5433'
 npm run test:db
 ```
@@ -86,7 +99,7 @@ The test harness now checks `current_setting('server_version')` and fails closed
 
 ## PostgreSQL 18 preservation check
 
-After setup and testing, PostgreSQL 18 still reports 18.6; service `postgresql-x64-18` remains `Running` / `Automatic`; its service executable and data paths remain `C:\Program Files\PostgreSQL\18\bin\pg_ctl.exe` and `C:\Program Files\PostgreSQL\18\data`; port 5432 still responds. PostgreSQL 18 was never stopped, reconfigured, or used for the PG17 suite.
+After setup and testing, PostgreSQL 18 still reports 18.6; service `postgresql-x64-18` remains `Running` / `Automatic`; its service executable and data paths remain in the standard PostgreSQL 18 installation, separate from the temporary PostgreSQL 17.12 cluster; port 5432 still responds. PostgreSQL 18 was never stopped, reconfigured, or used for the PG17 suite.
 
 ## Remote and repository safety
 

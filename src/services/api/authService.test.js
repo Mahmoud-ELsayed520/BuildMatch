@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { supabase } = vi.hoisted(() => ({
-  supabase: { auth: { signUp: vi.fn(), resetPasswordForEmail: vi.fn(), updateUser: vi.fn(), getSession: vi.fn(), resend: vi.fn() }, from: vi.fn() },
+  supabase: { auth: { signUp: vi.fn(), signInWithPassword: vi.fn(), signOut: vi.fn(), resetPasswordForEmail: vi.fn(), updateUser: vi.fn(), getSession: vi.fn(), resend: vi.fn() }, from: vi.fn() },
 }));
 vi.mock('../supabase/client', () => ({ supabase }));
 
@@ -52,6 +52,20 @@ describe('authService.register', () => {
     await expect(authService.register({ email: 'owner@example.test', password: 'password', fullName: 'Owner', role: 'landowner' }))
       .rejects.toMatchObject({ code: 'signup_incomplete' });
     expect(supabase.from).not.toHaveBeenCalled();
+  });
+});
+
+describe('authService logout', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('calls Supabase sign-out and propagates provider failures', async () => {
+    supabase.auth.signOut.mockResolvedValue({ error: null });
+    await expect(authService.logout()).resolves.toBeUndefined();
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+
+    const signOutError = new Error('network unavailable');
+    supabase.auth.signOut.mockResolvedValue({ error: signOutError });
+    await expect(authService.logout()).rejects.toBe(signOutError);
   });
 });
 

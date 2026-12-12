@@ -1,126 +1,276 @@
 import React from 'react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getPlatformStats, getPendingVerifications, getAuditLogs } = vi.hoisted(() => ({
-  getPlatformStats: vi.fn(),
-  getPendingVerifications: vi.fn(),
-  getAuditLogs: vi.fn(),
+const { adminService, storageService } = vi.hoisted(() => ({
+  adminService: {
+    getPlatformStats: vi.fn(),
+    getPendingVerifications: vi.fn(),
+    verifyContractor: vi.fn(),
+    getUsers: vi.fn(),
+    getUserById: vi.fn(),
+  },
+  storageService: {
+    createSignedUrl: vi.fn(),
+  },
 }));
-vi.mock('../../services/api/adminService', () => ({
-  adminService: { getPlatformStats, getPendingVerifications, getAuditLogs },
+
+vi.mock('../../services/api/adminService', () => ({ adminService }));
+vi.mock('../../services/storage/storageService', () => ({
+  BUCKETS: { VERIFICATION_DOCS: 'verification-docs' },
+  storageService,
 }));
 
 import { AdminDashboard } from './AdminDashboard';
 
-const ar = (n) => n.toLocaleString('ar-EG');
-const stats = { totalProjects: 7, totalContractors: 12, totalPackages: 20 };
-const pendingItem = (i) => ({
-  id: `c-${i}`,
-  business_name: `شركة ${i}`,
-  profiles: { full_name: `مهندس ${i}`, phone: '0100000000' },
-  verification_documents: [{ id: 'd1' }, { id: 'd2' }],
-});
-
-const renderDash = () =>
-  render(
-    <MemoryRouter>
+function renderAdminDashboard(path = '/admin') {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
       <AdminDashboard />
     </MemoryRouter>,
   );
+}
 
-describe('AdminDashboard (BM-024 / BM-026)', () => {
+const verification = {
+  id: 'contractor-1',
+  business_name: 'Example Contracting',
+  verification_documents: [{
+    id: 'document-1',
+    document_type: 'tax_card',
+    file_name: 'tax-card.pdf',
+    file_path: 'contractor-1/tax-card.pdf',
+  }],
+};
+
+const dashboardMetrics = {
+  counts: {
+    totalUsers: 12,
+    totalLandowners: 4,
+    totalContractors: 6,
+    pendingVerifications: 2,
+    approvedContractors: 3,
+    rejectedVerifications: 1,
+    totalProjects: 5,
+    openProjects: 2,
+    projectsInProgress: 1,
+    completedProjects: 1,
+    pendingReports: 0,
+    investigatingReports: 0,
+    resolvedReports: 0,
+    dismissedReports: 0,
+  },
+  recentActivity: [],
+};
+
+describe('AdminDashboard', () => {
   beforeEach(() => {
-    getPlatformStats.mockReset();
-    getPendingVerifications.mockReset();
-    getAuditLogs.mockReset();
-    getAuditLogs.mockResolvedValue([]);
+    vi.clearAllMocks();
+    adminService.getPlatformStats.mockResolvedValue(dashboardMetrics);
+    adminService.getPendingVerifications.mockResolvedValue([verification]);
+    adminService.getUsers.mockResolvedValue({
+      users: [{
+        id: 'landowner-1',
+        full_name: 'User One',
+        email: 'user@example.com',
+        phone: '01000000000',
+        city: 'Cairo',
+        role: 'landowner',
+        created_at: '2026-12-01T00:00:00.000Z',
+      }],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    });
+    adminService.getUserById.mockResolvedValue({
+      id: 'landowner-1',
+      full_name: 'User One',
+      email: 'user@example.com',
+      phone: '01000000000',
+      city: 'Cairo',
+      role: 'landowner',
+      created_at: '2026-12-01T00:00:00.000Z',
+    });
+    storageService.createSignedUrl.mockResolvedValue('https://signed.example/document');
   });
 
-  it('shows loading indicators while fetching', () => {
-    getPlatformStats.mockReturnValue(new Promise(() => {}));
-    getPendingVerifications.mockReturnValue(new Promise(() => {}));
-    getAuditLogs.mockReturnValue(new Promise(() => {}));
-    renderDash();
-    expect(screen.getAllByRole('status')).toHaveLength(3);
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('renders platform stats and the pending count', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockResolvedValue([pendingItem(1), pendingItem(2)]);
-    renderDash();
+  it('lets admins open verification files through short-lived signed URLs', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderAdminDashboard();
 
-    expect(await screen.findByText(ar(12))).toBeInTheDocument();
-    expect(screen.getByText(ar(7))).toBeInTheDocument();
-    expect(screen.getByText(ar(20))).toBeInTheDocument();
-    expect(screen.getByText(ar(2))).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض المستند' }));
+
+    await waitFor(() => {
+      expect(storageService.createSignedUrl).toHaveBeenCalledWith(
+        'verification-docs',
+        'contractor-1/tax-card.pdf',
+        300,
+      );
+      expect(open).toHaveBeenCalledWith(
+        'https://signed.example/document',
+        '_blank',
+        'noopener,noreferrer',
+      );
+    });
   });
 
-  it('lists pending contractors without decision buttons', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockResolvedValue([pendingItem(1)]);
-    renderDash();
+  it('rejects a verification record that points outside the contractor folder', async () => {
+    adminService.getPendingVerifications.mockResolvedValue([{
+      ...verification,
+      verification_documents: [{
+        ...verification.verification_documents[0],
+        file_path: 'another-contractor/tax-card.pdf',
+      }],
+    }]);
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderAdminDashboard();
 
-    expect(await screen.findByText('شركة 1')).toBeInTheDocument();
-    expect(screen.getByText(/مهندس 1/)).toBeInTheDocument();
-    expect(screen.getByText(`${ar(2)} مستند مرفق`)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /اعتماد/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'رفض' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض المستند' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('مساره لا يطابق مجلد المقاول');
+    expect(storageService.createSignedUrl).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows the empty state when there are no pending requests', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockResolvedValue([]);
-    renderDash();
-    expect(await screen.findByText('لا توجد طلبات توثيق معلقة حالياً.')).toBeInTheDocument();
+  it('rejects backslashes in a verification object path', async () => {
+    adminService.getPendingVerifications.mockResolvedValue([{
+      ...verification,
+      verification_documents: [{
+        ...verification.verification_documents[0],
+        file_path: 'contractor-1/..\\outside.pdf',
+      }],
+    }]);
+    renderAdminDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض المستند' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('مساره لا يطابق مجلد المقاول');
+    expect(storageService.createSignedUrl).not.toHaveBeenCalled();
   });
 
-  it('previews only the latest 5 pending requests', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockResolvedValue(Array.from({ length: 7 }, (_, i) => pendingItem(i + 1)));
-    renderDash();
+  it('surfaces a safe retryable error when dashboard data cannot load', async () => {
+    adminService.getPendingVerifications.mockRejectedValue({
+      code: '42501',
+      message: 'private database diagnostic',
+    });
+    renderAdminDashboard();
 
-    await screen.findByText('شركة 1');
-    expect(screen.getAllByRole('listitem')).toHaveLength(5);
-    expect(screen.getByText(`عرض أحدث ${ar(5)} من ${ar(7)} طلبات`)).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('ليس لديك الصلاحيات الكافية');
+    expect(alert).not.toHaveTextContent('private database diagnostic');
+    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
   });
 
-  it('a stats failure does not hide the pending list, and retry recovers', async () => {
-    getPlatformStats.mockRejectedValueOnce(Object.assign(new Error('denied'), { code: '42501' }));
-    getPlatformStats.mockResolvedValueOnce(stats);
-    getPendingVerifications.mockResolvedValue([pendingItem(1)]);
-    renderDash();
+  it('shows persisted metrics, explicit definitions, and the scoped empty activity state', async () => {
+    renderAdminDashboard();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('ليس لديك الصلاحيات الكافية');
-    expect(screen.getByText('شركة 1')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
-    expect(await screen.findByText(ar(12))).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    const userMetric = await screen.findByText('حسابات المستخدمين');
+    expect(userMetric.parentElement).toHaveTextContent('12');
+    expect(screen.getByText('حالتها open_for_proposals.')).toBeInTheDocument();
+    expect(screen.getByText('آخر نشاط إداري موثق')).toBeInTheDocument();
+    expect(screen.getByText('لا توجد أحداث إدارية موثقة ضمن هذا النطاق.')).toBeInTheDocument();
+    expect(screen.getByText(/ليس سجلًا كاملًا لكل نشاط المنصة/)).toBeInTheDocument();
+    expect(screen.getByText('بلاغات معلقة').parentElement).toHaveTextContent('0');
   });
 
-  it('a pending-list failure shows its own error and retry recovers', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockRejectedValueOnce({ status: 0 });
-    getPendingVerifications.mockResolvedValueOnce([pendingItem(1)]);
-    renderDash();
+  it('renders only the safe summary for a recorded Admin activity event', async () => {
+    adminService.getPlatformStats.mockResolvedValue({
+      ...dashboardMetrics,
+      recentActivity: [{
+        action: 'ADMIN_RESOLVE_REPORT',
+        actorName: 'Admin User',
+        createdAt: '2026-12-12T00:00:00.000Z',
+      }],
+    });
+    renderAdminDashboard();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('تعذر الاتصال بالخدمة');
-    expect(await screen.findByText(ar(12))).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
-    expect(await screen.findByText('شركة 1')).toBeInTheDocument();
+    expect(await screen.findByText('سُجّل تحديث حالة بلاغ.')).toBeInTheDocument();
+    expect(screen.getByText(/Admin User/)).toBeInTheDocument();
   });
 
-  it('loads audit logs independently and shows their error without hiding the rest', async () => {
-    getPlatformStats.mockResolvedValue(stats);
-    getPendingVerifications.mockResolvedValue([pendingItem(1)]);
-    getAuditLogs.mockRejectedValue(Object.assign(new Error('denied'), { code: '42501' }));
-    renderDash();
+  it('keeps successful metrics visible when verification data fails', async () => {
+    adminService.getPendingVerifications.mockRejectedValue({
+      code: '42501',
+      message: 'private permission details',
+    });
+    renderAdminDashboard();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('ليس لديك الصلاحيات الكافية');
-    expect(screen.getByText('شركة 1')).toBeInTheDocument();
-    expect(getAuditLogs).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('حسابات المستخدمين')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('ليس لديك الصلاحيات الكافية');
+    expect(alert).not.toHaveTextContent('private permission details');
+    expect(screen.queryByText('لا توجد طلبات توثيق معلقة حاليًا.')).toBeNull();
+  });
+
+  it('does not render zero metrics when the metrics RPC fails', async () => {
+    adminService.getPlatformStats.mockRejectedValue({
+      code: '42501',
+      message: 'private permission details',
+    });
+    renderAdminDashboard();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('ليس لديك الصلاحيات الكافية');
+    expect(screen.queryByText('حسابات المستخدمين')).toBeNull();
+  });
+
+  it('does not expose raw errors when saving a verification decision fails', async () => {
+    adminService.verifyContractor.mockRejectedValue(new Error('private database diagnostic'));
+    renderAdminDashboard();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'اعتماد' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'اعتماد نهائي' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('حدث خطأ أثناء معالجة الطلب');
+    expect(alert).not.toHaveTextContent('private database diagnostic');
+  });
+
+  it('requires a rejection reason before rejecting a contractor', async () => {
+    renderAdminDashboard('/admin/verifications');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'رفض' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تأكيد الرفض' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('سبب واضح');
+    expect(adminService.verifyContractor).not.toHaveBeenCalled();
+  });
+
+  it('loads and filters the user directory with search, role, and verification status', async () => {
+    renderAdminDashboard('/admin/users');
+
+    expect(await screen.findByText('User One')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('البحث بالاسم أو البريد أو الهاتف'), { target: { value: 'user@example.com' } });
+    fireEvent.change(screen.getByLabelText('الدور'), { target: { value: 'contractor' } });
+    fireEvent.change(screen.getByLabelText('حالة التوثيق'), { target: { value: 'approved' } });
+
+    await waitFor(() => expect(adminService.getUsers).toHaveBeenLastCalledWith({
+      search: 'user@example.com',
+      role: 'contractor',
+      verificationStatus: 'approved',
+      page: 1,
+      pageSize: 20,
+    }));
+  });
+
+  it('opens a user detail view through the admin-only service', async () => {
+    renderAdminDashboard('/admin/users');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'عرض التفاصيل' }));
+
+    expect(await screen.findByRole('heading', { name: 'تفاصيل المستخدم' })).toBeInTheDocument();
+    expect(adminService.getUserById).toHaveBeenCalledWith('landowner-1');
+    expect(await screen.findByText('user@example.com')).toBeInTheDocument();
+  });
+
+  it('shows an empty state for a directory with no matching users', async () => {
+    adminService.getUsers.mockResolvedValue({ users: [], total: 0, page: 1, pageSize: 20 });
+    renderAdminDashboard('/admin/users');
+
+    expect(await screen.findByText('لا توجد حسابات مطابقة لبحثك.')).toBeInTheDocument();
   });
 });

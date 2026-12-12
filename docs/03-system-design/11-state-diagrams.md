@@ -58,7 +58,7 @@ stateDiagram-v2
 | `under_review` | `assigned` | Award All Packages | Landowner / RPC | 100% of child packages assigned |
 | `assigned` | `in_progress` | Start Execution | Landowner / Contractor| Initial milestones set to in_progress |
 | `in_progress` | `completed` | All Packages Completed| Landowner / RPC | 100% of child packages in `completed` status |
-| Any non-completed | `cancelled` | Cancel Project | Landowner | No active execution contracts in progress |
+| `draft`, `open_for_proposals`, `under_review` | `cancelled` | Cancel Project | Landowner | No package has an assignment or has entered execution |
 
 ---
 

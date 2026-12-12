@@ -4,7 +4,9 @@
 
 @layer base {
   body {
-    @apply antialiased text-gray-900 bg-gray-50;
+    @apply antialiased text-foundation-text bg-foundation-background;
+    font-family: Cairo, Inter, Arial, sans-serif;
+    line-height: 1.625;
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 }

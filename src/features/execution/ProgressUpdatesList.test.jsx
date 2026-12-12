@@ -31,7 +31,6 @@ describe('ProgressUpdatesList (BM-021)', () => {
   beforeEach(() => {
     createSignedUrl.mockReset();
   });
-
   it('renders nothing when there are no updates', () => {
     const { container } = render(<ProgressUpdatesList updates={[]} />);
     expect(container).toBeEmptyDOMElement();
@@ -89,4 +88,3 @@ describe('ProgressUpdatesList (BM-021)', () => {
     expect(screen.getByText('تحديث قديم')).toBeInTheDocument();
   });
 });
-

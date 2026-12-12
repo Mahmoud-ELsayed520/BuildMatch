@@ -1,5 +1,7 @@
 # Backend test results
 
+**Phase 4 remediation rerun status (2026-12-11):** PostgreSQL 17.12 integration passed with 22 migrations. The real harness ran against a newly initialized isolated cluster; PostgreSQL 18.6 was not used. The application suite, lint, build and PostgreSQL-safety unit tests pass on the current worktree.
+
 **Final Phase 1 run:** 2026-11-27
 **Database target:** PostgreSQL 17.12, `127.0.0.1:5433`, isolated Windows Temp cluster. No credentials are used by the report. See [POSTGRESQL_17_LOCAL_VALIDATION.md](POSTGRESQL_17_LOCAL_VALIDATION.md).
 

@@ -171,7 +171,7 @@ export function ProposalComparisonPage() {
           </div>
           <ProposalComparisonTable
             proposals={sortedProposals}
-            canSelect={!isAssigned && !awarding && !awardedName}
+            canSelect={['open', 'under_review'].includes(pkg.status) && !isAssigned && !awarding && !awardedName}
             onSelect={openConfirmation}
           />
         </>

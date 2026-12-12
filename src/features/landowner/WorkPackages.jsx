@@ -16,7 +16,7 @@ import { packagePath } from './landownerPaths';
 import { packageCategoryLabels } from './packageFormSchema';
 import { packageStatusLabels } from './statusLabels';
 
-export function WorkPackages({ projectId }) {
+export function WorkPackages({ projectId, projectStatus = 'draft' }) {
   const { showNotification } = useNotification();
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -41,7 +41,7 @@ export function WorkPackages({ projectId }) {
 
   useEffect(() => {
     loadPackages();
-  }, [loadPackages]);
+  }, [loadPackages, projectStatus]);
 
   const savePackage = async (formData) => {
     const editing = modal.pkg;
@@ -94,7 +94,13 @@ export function WorkPackages({ projectId }) {
           <Layers className="h-5 w-5 text-brand-600" />
           حزم العمل التابعة للمشروع ({packages.length})
         </CardTitle>
-        <Button variant="outline" size="sm" disabled={Boolean(publishingId)} onClick={() => setModal({ pkg: null })}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={Boolean(publishingId) || projectStatus !== 'draft'}
+          onClick={() => setModal({ pkg: null })}
+          title={projectStatus !== 'draft' ? 'يمكن إضافة حزم العمل للمشروع المسودة فقط.' : undefined}
+        >
           <Plus className="ml-1 h-4 w-4" />
           إضافة حزمة عمل جديدة
         </Button>
@@ -153,7 +159,9 @@ export function WorkPackages({ projectId }) {
                 </div>
 
                 <div className="flex items-center gap-2 self-end md:self-center">
-                  {pkg.status === 'draft' ? (
+                  {projectStatus === 'cancelled' || pkg.status === 'cancelled' ? (
+                    <span className="text-sm font-medium text-foundation-pending">الحزمة غير متاحة</span>
+                  ) : pkg.status === 'draft' && projectStatus === 'draft' ? (
                     <>
                       <Button variant="outline" size="sm" disabled={Boolean(publishingId)} onClick={() => setModal({ pkg })}>
                         تعديل
