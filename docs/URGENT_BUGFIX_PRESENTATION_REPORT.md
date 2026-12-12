@@ -191,6 +191,10 @@
 
 ## Final production evidence
 
+- Final contractor verification state: 4 approved, 0 pending, 0 rejected.
+- Approved contractors: Kareem Mostafa, mohamed madug, mohamed magdy, and محمد.
+- Latest contractor verification fixes were committed as `ba3848d` and deployed to Vercel production.
+
 - Vercel deployment ID: `dpl_7TFGpwqFdEHPcQ1ovivZVswicWMo`
 - Vercel status: `READY`
 - Production URL: https://build-match-virid.vercel.app
