@@ -191,6 +191,13 @@
 
 ## Final production evidence
 
+- Root contractor discovery fix commit: `caa455828008e5de0a12b5a567367084ac9fb7e7`
+- Hosted Supabase result: 5 proposal-eligible open packages and 4 approved contractors.
+- Hosted migration `20261212180000_fix_published_package_discovery.sql` converts draft packages inside published projects to open and normalizes existing rows.
+- Frontend discovery no longer selects the RLS-sensitive owner profile relation; it loads project/package fields only.
+- Final Vercel deployment ID: `dpl_8p5g8CRmoPmjmZ9wXtfF6xB5PLUD`
+- Final Vercel status: READY
+
 - Final contractor verification state: 4 approved, 0 pending, 0 rejected.
 - Approved contractors: Kareem Mostafa, mohamed madug, mohamed magdy, and محمد.
 - Latest contractor verification fixes were committed as `ba3848d` and deployed to Vercel production.
