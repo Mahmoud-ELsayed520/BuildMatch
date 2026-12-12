@@ -1,56 +1,67 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Badge } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
+import { EmptyState } from '../../components/common/EmptyState';
 import { useAuth } from '../../hooks/useAuth';
-import { contractorService, VERIFICATION_DOCUMENT_TYPES } from '../../services/api/contractorService';
+import { useNotification } from '../../context/NotificationContext';
+import { contractorService } from '../../services/api/contractorService';
 import { parseSupabaseError } from '../../utils/errors';
-import { ShieldCheck, Upload, AlertCircle } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Pencil } from 'lucide-react';
+import { ContractorProfileForm } from './ContractorProfileForm';
+import { VerificationDocumentsCard } from './VerificationDocumentsCard';
+import { SPECIALIZATION_LABELS } from './contractorProfileSchema';
+
+const VERIFICATION_UI = {
+  approved: { label: 'موثق ومعتمد', variant: 'success' },
+  pending: { label: 'قيد المراجعة', variant: 'warning' },
+  rejected: { label: 'مرفوض', variant: 'danger' },
+};
 
 export function ContractorProfilePage() {
   const { user } = useAuth();
+  const { showNotification } = useNotification();
   const [profile, setProfile] = useState(null);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [documentType, setDocumentType] = useState(VERIFICATION_DOCUMENT_TYPES[0]);
-  const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [editing, setEditing] = useState(false);
 
-  useEffect(() => {
-    async function loadContractorData() {
-      if (!user) return;
-      try {
-        const [cpData, docData] = await Promise.all([contractorService.getMyProfile(user.id), contractorService.getMyVerificationDocuments(user.id)]);
-        setProfile(cpData);
-        setDocuments(docData);
-      } catch (err) {
-        setError(parseSupabaseError(err));
-      } finally {
-        setLoading(false);
-      }
+  const loadContractorData = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    setLoadError('');
+    try {
+      const [cpData, docData] = await Promise.all([
+        contractorService.getMyProfile(user.id),
+        contractorService.getMyVerificationDocuments(user.id),
+      ]);
+      setProfile(cpData);
+      setDocuments(docData);
+    } catch (err) {
+      setLoadError(parseSupabaseError(err));
+    } finally {
+      setLoading(false);
     }
-    loadContractorData();
   }, [user]);
 
-  const handleDocumentUpload = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file || !user) return;
-    setUploading(true);
-    setError('');
-    try {
-      const document = await contractorService.uploadVerificationDocument(user.id, documentType, file);
-      setDocuments((current) => [document, ...current]);
-    } catch (err) { setError(parseSupabaseError(err)); }
-    finally { setUploading(false); event.target.value = ''; }
-  };
+  useEffect(() => {
+    loadContractorData();
+  }, [loadContractorData]);
 
-  const openDocument = async (path) => {
-    try {
-      const url = await contractorService.getVerificationDocumentUrl(path);
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch (err) { setError(parseSupabaseError(err)); }
+  // The service validates editable fields and relies on the authenticated row policy.
+  const handleSaveProfile = async (values) => {
+    const updated = await contractorService.updateMyProfile(user.id, {
+      business_name: values.business_name,
+      bio: values.bio,
+      years_of_experience: values.years_of_experience,
+      specializations: values.specializations,
+    });
+    setProfile(updated);
+    setEditing(false);
+    showNotification('تم حفظ بيانات الملف بنجاح', 'success');
   };
 
   if (loading) {
@@ -61,11 +72,30 @@ export function ContractorProfilePage() {
     );
   }
 
-  const statusBadgeVariant = {
-    approved: 'success',
-    pending: 'warning',
-    rejected: 'danger',
-  }[profile?.verification_status || 'pending'];
+  if (loadError) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="تعذر تحميل الملف المهني"
+        description={loadError}
+        action={<Button variant="primary" size="sm" onClick={loadContractorData}>إعادة المحاولة</Button>}
+      />
+    );
+  }
+
+  if (!profile) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="لم يتم العثور على ملف مقاول لحسابك"
+        description="يتم إنشاء الملف تلقائياً عند التسجيل كمقاول. تواصل مع الدعم إذا استمرت المشكلة."
+      />
+    );
+  }
+
+  const verification = VERIFICATION_UI[profile.verification_status] || VERIFICATION_UI.pending;
+  const specializations = profile.specializations || [];
+  const isIncomplete = !profile.bio || specializations.length === 0;
 
   return (
     <div className="space-y-6">
@@ -74,10 +104,15 @@ export function ContractorProfilePage() {
         description="إدارة بيانات شركتك أو مكتبك الهندسي ومتابعة حالة التوثيق الإداري."
       />
 
-      {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {isIncomplete && !editing && (
+        <div role="status" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <span>أكمل ملفك المهني (النبذة والتخصصات) لتبدو أكثر موثوقية أمام أصحاب المشاريع.</span>
+          <Button variant="outline" size="sm" onClick={() => setEditing(true)}>إكمال الملف</Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Verification Status Overview */}
+        {/* Verification status */}
         <Card className="md:col-span-1">
           <CardHeader>
             <CardTitle className="text-base flex items-center gap-2">
@@ -88,87 +123,76 @@ export function ContractorProfilePage() {
           <CardContent className="space-y-4">
             <div className="flex items-center justify-between">
               <span className="text-sm text-gray-500">الحالة:</span>
-              <Badge variant={statusBadgeVariant}>
-                {profile?.verification_status === 'approved'
-                  ? 'موثق ومعتمد'
-                  : profile?.verification_status === 'rejected'
-                  ? 'مرفوض'
-                  : 'قيد المراجعة'}
-              </Badge>
+              <Badge variant={verification.variant}>{verification.label}</Badge>
             </div>
+            {profile.verification_status === 'rejected' && profile.verification_notes && (
+              <p className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700">
+                سبب الرفض: {profile.verification_notes}
+              </p>
+            )}
             <p className="text-xs text-gray-500 leading-relaxed">
               تقديم العروض على حزم العمل يتطلب حساباً موثقاً من قبل إدارة المنصة بعد تدقيق السجل التجاري والمستندات.
             </p>
           </CardContent>
         </Card>
 
-        {/* Company Info */}
+        {/* Company info: view / edit */}
         <Card className="md:col-span-2">
-          <CardHeader>
+          <CardHeader className="flex justify-between items-center">
             <CardTitle className="text-base">بيانات الكيان الهندسي</CardTitle>
+            {!editing && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <Pencil className="w-4 h-4 ml-1" />
+                تعديل
+              </Button>
+            )}
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div>
-              <div className="text-xs text-gray-400">اسم الكيان / المقاول</div>
-              <div className="text-sm font-semibold text-gray-900 mt-0.5">
-                {profile?.business_name || 'غير محدد'}
+          <CardContent>
+            {editing ? (
+              <ContractorProfileForm
+                profile={profile}
+                onSave={handleSaveProfile}
+                onCancel={() => setEditing(false)}
+              />
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <div className="text-xs text-gray-400">اسم الكيان / المقاول</div>
+                  <div className="text-sm font-semibold text-gray-900 mt-0.5">{profile.business_name || 'غير محدد'}</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">سنوات الخبرة</div>
+                  <div className="text-sm text-gray-800 mt-0.5">{profile.years_of_experience || 0} سنوات في السوق المصري</div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">التخصصات</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {specializations.length === 0 ? (
+                      <span className="text-sm text-gray-500">لم يتم تحديد تخصصات بعد.</span>
+                    ) : (
+                      specializations.map((value) => (
+                        <Badge key={value} variant="brand">{SPECIALIZATION_LABELS[value] || value}</Badge>
+                      ))
+                    )}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-gray-400">نبذة تعريفية</div>
+                  <p className="text-sm text-gray-700 mt-0.5">{profile.bio || 'لا توجد نبذة مسجلة حتى الآن.'}</p>
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-400">سنوات الخبرة</div>
-              <div className="text-sm text-gray-800 mt-0.5">
-                {profile?.years_of_experience || 0} سنوات في السوق المصري
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-gray-400">نبذة تعريفية</div>
-              <p className="text-sm text-gray-700 mt-0.5">
-                {profile?.bio || 'لا توجد نبذة مسجلة حتى الآن.'}
-              </p>
-            </div>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {/* Verification Documents Table */}
-      <Card>
-        <CardHeader className="flex justify-between items-center">
-          <CardTitle className="text-base">مستندات التوثيق المرفوعة</CardTitle>
-          <div className="flex items-center gap-2">
-          <select aria-label="Verification document type" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" value={documentType} onChange={(event) => setDocumentType(event.target.value)}>
-            {VERIFICATION_DOCUMENT_TYPES.map((type) => <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>)}
-          </select>
-          <Button variant="outline" size="sm" loading={uploading} onClick={() => document.getElementById('verification-document-input')?.click()}>
-            <Upload className="w-4 h-4 ml-1" />
-            رفع مستند جديد
-          </Button>
-          <input id="verification-document-input" className="hidden" type="file" accept="application/pdf,image/jpeg,image/png" onChange={handleDocumentUpload} />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {documents.length === 0 ? (
-            <div className="p-6 text-center text-sm text-gray-500 border border-dashed border-gray-200 rounded-lg">
-              <AlertCircle className="w-6 h-6 mx-auto mb-2 text-gray-400" />
-              لم يتم رفع مستندات توثيق حتى الآن (سجل تجاري، بطاقة ضريبية، أو هوية مهنية).
-            </div>
-          ) : (
-            <div className="divide-y divide-gray-100">
-              {documents.map((doc) => (
-                <div key={doc.id} className="py-3 flex justify-between items-center text-sm">
-                  <div>
-                    <div className="font-medium text-gray-900">{doc.file_name}</div>
-                    <div className="text-xs text-gray-400">{doc.document_type}</div>
-                  </div>
-                  <Badge variant={doc.verification_status === 'approved' ? 'success' : 'warning'}>
-                    {doc.verification_status}
-                  </Badge>
-                  <Button size="sm" variant="ghost" onClick={() => openDocument(doc.file_path)}>View</Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* BM-015: verification documents */}
+      <VerificationDocumentsCard
+        userId={user.id}
+        documents={documents}
+        verificationStatus={profile.verification_status}
+        onDocumentUploaded={(doc) => setDocuments((current) => [doc, ...current])}
+      />
     </div>
   );
 }

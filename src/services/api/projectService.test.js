@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock('../supabase/client', () => ({ supabase: { rpc } }));
+const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+vi.mock('../supabase/client', () => ({ supabase: { rpc, from } }));
 
 import { projectService } from './projectService';
 
 describe('projectService.publishProject', () => {
-  beforeEach(() => rpc.mockReset());
+  beforeEach(() => {
+    rpc.mockReset();
+    from.mockReset();
+  });
 
   it('uses the guarded database lifecycle RPC', async () => {
     const project = { id: 'project-1', status: 'open_for_proposals' };
@@ -20,5 +23,27 @@ describe('projectService.publishProject', () => {
     const error = new Error('Unauthorized');
     rpc.mockResolvedValue({ data: null, error });
     await expect(projectService.publishProject('project-1')).rejects.toBe(error);
+  });
+});
+
+describe('projectService.getPublishedProjects', () => {
+  it('returns only projects with proposal-eligible published packages', async () => {
+    const query = {
+      select: vi.fn(),
+      in: vi.fn(),
+      order: vi.fn(),
+      then: (resolve) => Promise.resolve({ data: [], error: null }).then(resolve),
+    };
+    query.select.mockReturnValue(query);
+    query.in.mockReturnValue(query);
+    query.order.mockReturnValue(query);
+    from.mockReturnValue(query);
+
+    await expect(projectService.getPublishedProjects()).resolves.toEqual([]);
+
+    expect(from).toHaveBeenCalledWith('projects');
+    expect(query.select).toHaveBeenCalledWith('*, profiles(full_name), project_packages!inner(*)');
+    expect(query.in).toHaveBeenNthCalledWith(1, 'status', ['open_for_proposals', 'under_review']);
+    expect(query.in).toHaveBeenNthCalledWith(2, 'project_packages.status', ['open', 'under_review']);
   });
 });

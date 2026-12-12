@@ -37,7 +37,7 @@ export function Sidebar() {
                 <LayoutDashboard className="w-5 h-5 text-brand-600" />
                 <span>نظرة عامة</span>
               </NavLink>
-              <NavLink to={ROUTES.LANDOWNER_PROJECTS} className={navItemClass}>
+              <NavLink to={ROUTES.LANDOWNER_PROJECTS} end className={navItemClass}>
                 <FolderKanban className="w-5 h-5 text-gray-500" />
                 <span>مشاريعي</span>
               </NavLink>

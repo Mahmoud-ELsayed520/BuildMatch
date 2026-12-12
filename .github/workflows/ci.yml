@@ -22,7 +22,27 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run production build
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://mock-placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: mock-placeholder-key
+
+  windows-tests:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
 
       - name: Install dependencies
         run: npm ci
@@ -30,11 +50,8 @@ jobs:
       - name: Run linter
         run: npm run lint
 
-      - name: Run unit tests
+      - name: Run unit and PostgreSQL safety tests
         run: npm run test
-
-      - name: Run production build
-        run: npm run build
         env:
           VITE_SUPABASE_URL: https://mock-placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: mock-placeholder-key

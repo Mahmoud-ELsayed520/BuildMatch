@@ -1,11 +1,32 @@
 import { supabase } from '../supabase/client';
 import { BUCKETS, storageService } from '../storage/storageService';
+import { contractorProfileSchema } from '../../features/contractor/contractorProfileSchema';
 
 export const VERIFICATION_DOCUMENT_TYPES = ['commercial_register', 'tax_card', 'syndicate_id', 'id_card', 'insurance_certificate', 'other'];
 
 export const contractorService = {
   async getMyProfile(userId) {
     const { data, error } = await supabase.from('contractor_profiles').select('*').eq('id', userId).maybeSingle();
+    if (error) throw error;
+    return data;
+  },
+
+  async updateMyProfile(userId, profileData) {
+    const { data: { user } = {}, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (!user) throw Object.assign(new Error('Unauthenticated'), { code: 'AUTH_REQUIRED' });
+    if (user.id !== userId) {
+      throw Object.assign(new Error('Cannot update another contractor profile'), { code: '42501' });
+    }
+
+    const editableFields = contractorProfileSchema.parse(profileData);
+    const { data, error } = await supabase
+      .from('contractor_profiles')
+      .update(editableFields)
+      .eq('id', user.id)
+      .select()
+      .single();
+
     if (error) throw error;
     return data;
   },
