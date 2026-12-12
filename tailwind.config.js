@@ -12,6 +12,7 @@ export default {
           surface: '#FFFFFF',
           primary: '#1E3A8A',
           accent: '#D97706',
+          'accent-text': '#92400E',
           background: '#F8FAFC',
           border: '#E2E8F0',
           pending: '#64748B',

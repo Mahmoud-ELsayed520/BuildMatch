@@ -1,5 +1,16 @@
 import { z } from 'zod';
 
+const optionalPositiveBudget = z.preprocess(
+  (value) => {
+    if (typeof value === 'string' && value.trim() === '') return null;
+    if (value === undefined) return null;
+    return value;
+  },
+  z.coerce.number({
+    invalid_type_error: 'الميزانية المقدرة يجب أن تكون رقماً موجباً.',
+  }).positive('الميزانية المقدرة يجب أن تكون قيمة موجبة').nullable()
+);
+
 export const projectSchema = z.object({
   title: z.string().min(5, 'عنوان المشروع يجب ألا يقل عن 5 أحرف'),
   description: z.string().min(20, 'وصف المشروع يجب أن يحتوي على تفاصيل كافية (20 حرفاً على الأقل)'),
@@ -16,7 +27,7 @@ export const projectSchema = z.object({
   ], {
     errorMap: () => ({ message: 'نوع البناء غير صالح' }),
   }),
-  estimated_budget: z.coerce.number().positive('الميزانية المقدرة يجب أن تكون قيمة موجبة').optional().nullable(),
+  estimated_budget: optionalPositiveBudget,
 });
 
 export const packageSchema = z.object({
@@ -38,6 +49,6 @@ export const packageSchema = z.object({
   ]),
   description: z.string().min(10, 'وصف الحزمة مطلوب'),
   scope_of_work: z.string().min(15, 'نطاق العمل المفصل مطلوب'),
-  estimated_budget: z.coerce.number().positive('الميزانية المقدرة يجب أن تكون قيمة موجبة').optional().nullable(),
+  estimated_budget: optionalPositiveBudget,
   target_duration_days: z.coerce.number().int().positive('المدة المستهدفة بالأيام يجب أن تكون رقماً موجباً').optional().nullable(),
 });

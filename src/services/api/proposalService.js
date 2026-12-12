@@ -48,10 +48,40 @@ export const proposalService = {
   },
 
   async submitProposalWithBoq(packageId, proposalData, items) {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw Object.assign(new Error('Authentication required'), { code: 'AUTH_REQUIRED' });
+    if (typeof packageId !== 'string' || !packageId.trim()) {
+      throw Object.assign(new Error('A package is required'), { code: '23514' });
+    }
+    if (!Array.isArray(items) || items.length < 1 || items.length > 100) {
+      throw Object.assign(new Error('At least one valid BOQ item is required'), { code: '23514' });
+    }
+
+    const normalizedItems = items.map((item) => ({
+      item_description: String(item?.item_description ?? '').trim(),
+      quantity: Number(item?.quantity),
+      unit: String(item?.unit ?? '').trim(),
+      unit_price: Number(item?.unit_price),
+      total_price: Number(item?.total_price),
+    }));
+
+    const invalidItem = normalizedItems.find((item) =>
+      item.item_description.length < 2
+      || item.item_description.length > 200
+      || !item.unit
+      || !Number.isFinite(item.quantity)
+      || item.quantity <= 0
+      || item.quantity > 99999999
+      || !Number.isFinite(item.unit_price)
+      || item.unit_price < 0
+      || item.unit_price > 999999999
+    );
+    if (invalidItem) throw Object.assign(new Error('BOQ item fields are invalid'), { code: '23514' });
+
     const { data, error } = await supabase.rpc('submit_proposal_with_boq', {
       p_package_id: packageId,
       p_proposal: pickProposalFields(proposalData),
-      p_items: items,
+      p_items: normalizedItems,
     });
 
     if (error) throw error;

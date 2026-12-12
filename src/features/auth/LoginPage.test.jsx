@@ -44,7 +44,19 @@ describe('LoginPage', () => {
     fireEvent.submit(container.querySelector('form'));
 
     expect(login).not.toHaveBeenCalled();
-    await waitFor(() => expect(container.querySelectorAll('p.text-red-600').length).toBeGreaterThan(0));
+    await waitFor(() => expect(container.querySelectorAll('p.text-foundation-danger').length).toBeGreaterThan(0));
+  });
+
+  it('toggles password visibility without submitting the form', () => {
+    const { container } = renderLogin();
+    const passwordInput = container.querySelector('input[name="password"]');
+    const showPassword = screen.getByRole('button', { name: 'إظهار كلمة المرور' });
+
+    expect(passwordInput).toHaveAttribute('type', 'password');
+    fireEvent.click(showPassword);
+    expect(passwordInput).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'إخفاء كلمة المرور' })).toHaveAttribute('aria-pressed', 'true');
+    expect(login).not.toHaveBeenCalled();
   });
 
   it('routes a successful login to the profile role dashboard', async () => {

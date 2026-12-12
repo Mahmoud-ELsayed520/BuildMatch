@@ -2,7 +2,7 @@
  * BuildMatch Real PostgreSQL Migration & Security Integration Test Runner
  *
  * Requirements:
- * 1. Executes all 32 SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
+ * 1. Executes all forward SQL migrations + seed on a genuine local PostgreSQL instance without skipping statements.
  * 2. Does NOT contaminate function privileges: verifies native PostgreSQL function grants via has_function_privilege().
  * 3. Tests real concurrent selection using separate PostgreSQL connections and transactions.
  * 4. Tests high-value authorization rules: anonymous denial, multi-tenant storage, KYC privacy, and role protections.
@@ -16,6 +16,8 @@ const { Client } = pkg;
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import os from 'os';
+import crypto from 'crypto';
 import {
   runAfterTestServerIdentity,
   TestServerSafetyError,
@@ -29,8 +31,8 @@ const migrationsDir = path.resolve(__dirname, '../migrations');
 const seedFile = path.resolve(__dirname, '../seed/seed.sql');
 
 // Configuration
-const TEST_PORT = parseInt(process.env.PG_PORT || '5433', 10);
-const TEST_DATA_DIR = process.env.PG_DATA_DIR || path.join(projectRoot, '.pgdata_test');
+const TEST_PORT = parseInt(process.env.PG_PORT || '55433', 10);
+const TEST_DATA_DIR = process.env.PG_DATA_DIR || path.join(os.tmpdir(), `buildmatch-pg17-${crypto.randomUUID()}`);
 const DB_NAME = 'buildmatch_real_test';
 
 function sleep(ms) {
@@ -366,6 +368,19 @@ async function executeMigrationCycle(cycleNumber) {
   console.log(`[MIGRATION RUN #${cycleNumber}] Executing Clean Migration Sequence on Real PostgreSQL`);
   console.log(`======================================================================`);
 
+  const migrationFilesOnDisk = fs.readdirSync(migrationsDir)
+    .filter((filename) => /^\d{14}_.*\.sql$/.test(filename))
+    .sort();
+  if (migrationFilesOnDisk.length !== 33) {
+    throw new Error(
+      `Expected 33 chronological migration files, found ${migrationFilesOnDisk.length}.`,
+    );
+  }
+  if (!migrationFilesOnDisk.includes('20261212100000_harden_public_contractor_directory.sql')) {
+    throw new Error('Required contractor-directory security migration is missing.');
+  }
+  console.log(`[MIGRATION RUN #${cycleNumber}] Migration inventory: ${migrationFilesOnDisk.length} SQL files`);
+
   await createFreshDatabase();
 
   const client = new Client({
@@ -419,8 +434,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261212070000_resolve_admin_reports_rpc.sql');
     await runMigrationFile(client, '20261212080000_admin_user_directory_rpc.sql');
     await runMigrationFile(client, '20261212090000_admin_dashboard_metrics_and_report_duplicates.sql');
+    await runMigrationFile(client, '20261212100000_harden_public_contractor_directory.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 32 migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 33 forward migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -6227,6 +6243,24 @@ async function main() {
 
   try {
     pgProcess = await ensureServerRunning(pgBin);
+    const verificationClient = new Client({
+      host: '127.0.0.1',
+      port: TEST_PORT,
+      user: 'postgres',
+      database: 'postgres',
+    });
+    await verificationClient.connect();
+    const versionResult = await verificationClient.query(
+      "SELECT version() AS version, current_setting('server_version_num') AS server_version_num",
+    );
+    await verificationClient.end();
+    const serverVersionNum = Number(versionResult.rows[0].server_version_num);
+    if (!Number.isInteger(serverVersionNum) || serverVersionNum < 170000 || serverVersionNum >= 180000) {
+      throw new Error(
+        `Unsupported PostgreSQL version: ${versionResult.rows[0].version}. PostgreSQL 17.12 is required.`,
+      );
+    }
+    console.log(`[PostgreSQL Runner] Verified PostgreSQL version: ${versionResult.rows[0].version}`);
 
     // Run a fresh migration cycle and its complete security suite.
     await executeMigrationCycle(1);
@@ -6245,6 +6279,13 @@ async function main() {
     if (pgProcess) {
       console.log('[PostgreSQL Runner] Terminating spawned test PostgreSQL process...');
       pgProcess.kill();
+      await sleep(500);
+    }
+    if (!process.env.PG_DATA_DIR
+      && TEST_DATA_DIR.startsWith(os.tmpdir())
+      && fs.existsSync(TEST_DATA_DIR)) {
+      fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
+      console.log(`[PostgreSQL Runner] Removed temporary cluster: ${TEST_DATA_DIR}`);
     }
   }
 }

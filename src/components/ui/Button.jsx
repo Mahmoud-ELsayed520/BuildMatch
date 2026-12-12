@@ -10,20 +10,20 @@ export function Button({
   loading,
   ...props
 }) {
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed';
+  const baseStyles = 'inline-flex items-center justify-center rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
 
   const variants = {
     primary: 'bg-foundation-primary text-white hover:brightness-90 focus:ring-foundation-primary',
-    secondary: 'bg-gray-100 text-gray-800 hover:bg-gray-200 focus:ring-gray-400',
-    outline: 'border border-foundation-border text-foundation-text bg-foundation-surface hover:bg-foundation-background focus:ring-foundation-primary',
+    secondary: 'bg-foundation-background text-foundation-text hover:bg-foundation-border focus:ring-foundation-active',
+    outline: 'border border-foundation-border bg-foundation-surface text-foundation-text hover:bg-foundation-background focus:ring-foundation-active',
     danger: 'bg-foundation-danger text-white hover:brightness-90 focus:ring-foundation-danger',
-    ghost: 'text-gray-600 hover:bg-gray-100 focus:ring-gray-400',
+    ghost: 'text-foundation-secondary hover:bg-foundation-background focus:ring-foundation-active',
   };
 
   const sizes = {
-    sm: 'text-xs px-2.5 py-1.5',
-    md: 'text-sm px-4 py-2',
-    lg: 'text-base px-6 py-3',
+    sm: 'min-h-11 px-2.5 py-2 text-xs',
+    md: 'min-h-12 px-5 py-2.5 text-base',
+    lg: 'min-h-12 px-6 py-3 text-base',
   };
 
   return (
@@ -34,7 +34,7 @@ export function Button({
     >
       {loading && (
         <svg
-          className="animate-spin -ml-1 mr-2 h-4 w-4 text-current"
+          className="animate-spin me-2 h-4 w-4 text-current"
           fill="none"
           viewBox="0 0 24 24"
         >

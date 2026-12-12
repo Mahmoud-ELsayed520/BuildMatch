@@ -4,8 +4,10 @@ import { projectSchema } from '../../validations/projectSchemas';
 const optionalText = z.preprocess((value) => value || null, z.string().nullable());
 
 const optionalBudget = z.preprocess(
-  (value) => (value === '' || value === undefined ? null : value),
-  z.coerce.number().positive('الميزانية المقدرة يجب أن تكون قيمة موجبة').nullable()
+  (value) => (typeof value === 'string' && value.trim() === '') || value === undefined ? null : value,
+  z.coerce.number({
+    invalid_type_error: 'الميزانية المقدرة يجب أن تكون رقماً موجباً.',
+  }).positive('الميزانية المقدرة يجب أن تكون قيمة موجبة').nullable()
 );
 
 export const projectFormSchema = projectSchema

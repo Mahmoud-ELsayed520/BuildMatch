@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { registerSchema } from '../../validations/authSchemas';
 import { useAuth } from '../../hooks/useAuth';
 import { USER_ROLES } from '../../constants/roles';
@@ -14,10 +14,14 @@ import { getRoleHomePath } from '../../utils/authRedirects';
 
 export function RegisterPage() {
   const { register: signup } = useAuth();
+  const location = useLocation();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState(null);
   const [registrationNotice, setRegistrationNotice] = useState(null);
   const [pendingEmail, setPendingEmail] = useState('');
+  const initialRole = location.state?.role === USER_ROLES.CONTRACTOR
+    ? USER_ROLES.CONTRACTOR
+    : USER_ROLES.LANDOWNER;
 
   const {
     register,
@@ -28,7 +32,7 @@ export function RegisterPage() {
   } = useForm({
     resolver: zodResolver(registerSchema),
     defaultValues: {
-      role: USER_ROLES.LANDOWNER,
+      role: initialRole,
       city: 'Cairo',
     },
   });
@@ -56,48 +60,67 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-xl font-bold text-gray-900">إنشاء حساب جديد في BuildMatch</h2>
-        <p className="mt-1 text-sm text-gray-500">اختر نوع حسابك للبدء</p>
+    <div dir="rtl" className="space-y-6 text-right">
+      <div>
+        <h2 className="text-[28px] font-bold leading-[1.6] text-foundation-primary">ابدأ بالدور المناسب لك</h2>
+        <p className="mt-1 text-base text-foundation-secondary">اختر كيف ستستخدم بيلد ماتش. ستكمل بعدها بيانات حسابك.</p>
       </div>
 
       {serverError && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+        <div role="alert" className="rounded-lg border border-foundation-danger bg-foundation-danger-tint p-3 text-sm text-foundation-danger">
           {serverError}
         </div>
       )}
 
       {registrationNotice && (
-        <div role="status" className="p-3 bg-green-50 border border-green-200 text-green-800 text-sm rounded-lg">
+        <div role="status" className="rounded-lg border border-foundation-success bg-foundation-success-tint p-3 text-sm text-foundation-success-text">
           {registrationNotice}
         </div>
       )}
       {pendingEmail && <ResendConfirmationForm defaultEmail={pendingEmail} />}
 
-      {/* Role Selector Tabs */}
-      <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+      <div role="group" aria-label="اختر نوع الحساب" className="grid gap-3 md:grid-cols-2">
         <button
           type="button"
           onClick={() => setValue('role', USER_ROLES.LANDOWNER)}
-          className={`py-2 px-3 text-sm font-semibold rounded-lg transition-all ${
+          aria-pressed={selectedRole === USER_ROLES.LANDOWNER}
+          className={`min-h-11 rounded-2xl border p-5 text-right transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active ${
             selectedRole === USER_ROLES.LANDOWNER
-              ? 'bg-white text-brand-700 shadow-sm'
-              : 'text-gray-600 hover:text-gray-900'
+              ? 'border-foundation-primary bg-foundation-surface'
+              : 'border-foundation-border bg-foundation-surface hover:bg-foundation-background'
           }`}
         >
-          أنا مالك مشروع / أرض
+          <span className="block text-sm font-semibold text-foundation-review-text">لديك أرض أو مشروع؟</span>
+          <span className="mt-3 block text-xl font-bold text-foundation-text">أنا صاحب أرض</span>
+          <span className="mt-3 block text-sm leading-[23px] text-foundation-secondary">
+            انشر احتياجك، واكتشف مقاولين مناسبين، وقارن العروض على أساس واضح.
+          </span>
+          <span className="mt-3 block text-sm leading-[23px] text-foundation-secondary">
+            تفاصيل مشروع في مكان واحد<br />
+            مقارنة منظمة بين العروض<br />
+            قرار مبني على النطاق والخبرة
+          </span>
         </button>
         <button
           type="button"
           onClick={() => setValue('role', USER_ROLES.CONTRACTOR)}
-          className={`py-2 px-3 text-sm font-semibold rounded-lg transition-all ${
+          aria-pressed={selectedRole === USER_ROLES.CONTRACTOR}
+          className={`min-h-11 rounded-2xl border p-5 text-right transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active ${
             selectedRole === USER_ROLES.CONTRACTOR
-              ? 'bg-white text-brand-700 shadow-sm'
-              : 'text-gray-600 hover:text-gray-900'
+              ? 'border-foundation-primary bg-foundation-surface'
+              : 'border-foundation-border bg-foundation-surface hover:bg-foundation-background'
           }`}
         >
-          أنا مقاول بناء وتشطيب
+          <span className="block text-sm font-semibold text-foundation-review-text">لديك خبرة تنفيذ؟</span>
+          <span className="mt-3 block text-xl font-bold text-foundation-text">أنا مقاول</span>
+          <span className="mt-3 block text-sm leading-[23px] text-foundation-secondary">
+            اعرض تخصصك وخبراتك وقدّم عروضًا على مشروعات تناسب نطاق عملك.
+          </span>
+          <span className="mt-3 block text-sm leading-[23px] text-foundation-secondary">
+            ملف مهني وسابقة أعمال<br />
+            تحديد مناطق الخدمة والتخصصات<br />
+            عرض واضح للنطاق والمدة والتكلفة
+          </span>
         </button>
       </div>
 
@@ -153,9 +176,9 @@ export function RegisterPage() {
         </Button>
       </form>
 
-      <div className="text-center text-sm text-gray-600 pt-2 border-t border-gray-100">
+      <div className="border-t border-foundation-border pt-4 text-sm text-foundation-secondary">
         لديك حساب بالفعل؟{' '}
-        <Link to={ROUTES.LOGIN} className="text-brand-600 hover:text-brand-700 font-semibold">
+        <Link to={ROUTES.LOGIN} className="font-semibold text-foundation-primary hover:underline">
           تسجيل الدخول
         </Link>
       </div>

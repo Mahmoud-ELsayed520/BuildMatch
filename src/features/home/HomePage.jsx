@@ -1,81 +1,146 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, ShieldCheck, Layers, ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ClipboardList, FileCheck2, HardHat } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { ROUTES } from '../../constants/routes';
+import { USER_ROLES } from '../../constants/roles';
+
+const projectSteps = [
+  {
+    number: '01',
+    title: 'انشر مشروعك',
+    description: 'أضف تفاصيل المشروع ونطاق العمل الذي تريد تنفيذه.',
+  },
+  {
+    number: '02',
+    title: 'راجع العروض',
+    description: 'قارن تفاصيل العروض المقدمة لمشروعك قبل اتخاذ القرار.',
+  },
+  {
+    number: '03',
+    title: 'تابع التنفيذ',
+    description: 'تابع مراحل العمل من مساحة المشروع المخصصة لك.',
+  },
+];
 
 export function HomePage() {
   return (
-    <div className="space-y-16 py-12">
-      {/* Hero Section */}
-      <section className="max-w-5xl mx-auto px-4 text-center space-y-6">
-        <div className="inline-flex items-center gap-2 px-3 py-1 bg-brand-50 border border-brand-200 text-brand-700 rounded-full text-xs font-semibold">
-          <span>النسخة التجريبية للمشروع التجريبي</span>
-          <span>•</span>
-          <span>القاهرة الجديدة</span>
-        </div>
-        <h1 className="text-4xl sm:text-5xl font-extrabold text-gray-900 tracking-tight leading-tight">
-          منصة ذكية تربط أصحاب الأراضي السكنية <br className="hidden sm:inline" />
-          <span className="text-brand-600">بالمقاولين الموثوقين عبر حزم عمل مستقلة</span>
-        </h1>
-        <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-          قسّم مشروع بناء منزلك إلى حزم عمل منفصلة (عظم، سباكة، كهرباء، تشطيب)، قارن العروض الهندسية بدقة وشفافية، وتابع تنفيذ المراحل خطوة بخطوة.
-        </p>
-        <div className="flex flex-wrap justify-center gap-4 pt-4">
-          <Link to={ROUTES.REGISTER}>
-            <Button size="lg" className="shadow-md">
-              <span>ابدأ الآن كمالك أو مقاول</span>
-              <ArrowLeft className="w-5 h-5 mr-2" />
-            </Button>
-          </Link>
-          <Link to={ROUTES.CONTRACTOR_DISCOVERY}>
-            <Button variant="outline" size="lg">
-              تصفح المشاريع المفتوحة
-            </Button>
-          </Link>
-        </div>
-      </section>
-
-      {/* Feature Pillars */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <Card className="hover:shadow-md transition-shadow">
-            <div className="w-12 h-12 bg-blue-50 text-brand-600 rounded-xl flex items-center justify-center mb-4">
-              <Layers className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-2">تقسيم المشاريع لحزم عمل</h3>
-            <p className="text-sm text-gray-600">
-              حرية كاملة في تعيين مقاولين مختلفين لكل مرحلة (الهيكل الخرساني، التأسيسات، التشطيبات) مما يخفض التكلفة ويزيد التخصص.
+    <div dir="rtl" className="space-y-0">
+      <section className="bg-foundation-primary text-white">
+        <div className="mx-auto grid max-w-[1440px] items-center gap-8 px-5 py-12 sm:px-8 lg:grid-cols-[minmax(0,1fr)_472px] lg:gap-16 lg:px-20 lg:py-16">
+          <div className="space-y-6">
+            <p className="text-sm font-semibold text-white/80">منصة للمشروعات السكنية في مصر</p>
+            <h1 className="text-[32px] font-bold leading-[1.4] sm:text-4xl">
+              كل خطوة أوضح
+              <br />
+              لما مشروعك في مكان واحد.
+            </h1>
+            <p className="max-w-2xl text-base leading-[26px] text-white/90 sm:text-lg">
+              نظّم تفاصيل مشروعك، وراجع عروض المقاولين، وتابع مراحل التنفيذ من مساحة واحدة.
             </p>
-          </Card>
-
-          <Card className="hover:shadow-md transition-shadow">
-            <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center mb-4">
-              <ShieldCheck className="w-6 h-6" />
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link to={ROUTES.REGISTER} state={{ role: USER_ROLES.LANDOWNER }}>
+                <Button
+                  size="lg"
+                  className="border border-white bg-white text-foundation-primary hover:bg-foundation-background"
+                >
+                  ابدأ كصاحب أرض
+                  <ArrowLeft className="me-2 h-5 w-5" />
+                </Button>
+              </Link>
+              <Link to={ROUTES.REGISTER} state={{ role: USER_ROLES.CONTRACTOR }}>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="border-white text-white hover:bg-white/10"
+                >
+                  انضم كمقاول
+                </Button>
+              </Link>
             </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-2">توثيق إداري للمقاولين</h3>
-            <p className="text-sm text-gray-600">
-              فحص ومراجعة مستندات السجل التجاري، البطاقة الضريبية، وكارنيه نقابة المهندسين لضمان جدية الكيانات الهندسية.
-            </p>
-          </Card>
+          </div>
 
-          <Card className="hover:shadow-md transition-shadow">
-            <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center mb-4">
-              <Building2 className="w-6 h-6" />
+          <Card className="rounded-2xl border-0 bg-foundation-surface p-6 text-foundation-text sm:p-8">
+            <div className="space-y-5">
+              {projectSteps.map((step) => (
+                <div
+                  key={step.number}
+                  className="flex gap-4 rounded-xl bg-foundation-background p-4 sm:p-5"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-foundation-active-tint text-sm font-bold text-foundation-primary">
+                    {step.number}
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-foundation-text">{step.title}</h2>
+                    <p className="mt-1 text-sm leading-[23px] text-foundation-secondary">
+                      {step.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
             </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-2">متابعة دقيقة للتنفيذ</h3>
-            <p className="text-sm text-gray-600">
-              سجل صور موقعي لكل مرحلة، اعتماد رسمي قبل صرف الدفعات، وإدارة منظمة لطلبات التعديل (Change Requests).
-            </p>
           </Card>
         </div>
       </section>
 
-      {/* Scope disclaimer */}
-      <section className="max-w-4xl mx-auto px-4 text-center">
-        <div className="p-4 bg-gray-100 rounded-xl text-xs text-gray-500 leading-relaxed">
-          <strong>ملاحظة فنية:</strong> منصة BuildMatch لا تقدم خدمات الدفع الإلكتروني أو الضمان المالي في هذه المرحلة (MVP)، وتعمل كأداة مطابقة وإدارة ومراقبة هندسية للعقود ومراحل العمل المتفق عليها بين الطرفين.
+      <section id="how-it-works" className="bg-foundation-surface">
+        <div className="mx-auto max-w-[1440px] px-5 py-12 sm:px-8 lg:px-20 lg:py-16">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold text-foundation-accent-text">كيف تعمل المنصة</p>
+            <h2 className="mt-2 text-2xl font-bold leading-[1.5] text-foundation-primary sm:text-[28px]">
+              مساحة أوضح لكل طرف في المشروع
+            </h2>
+            <p className="mt-3 text-base leading-[26px] text-foundation-secondary">
+              يختار كل مستخدم دوره، ثم يتابع المهام المتاحة له من حسابه.
+            </p>
+          </div>
+
+          <div className="mt-8 grid gap-5 md:grid-cols-2">
+            <Card className="rounded-2xl border-foundation-border bg-foundation-background p-6">
+              <ClipboardList className="h-7 w-7 text-foundation-primary" />
+              <h3 className="mt-4 text-xl font-bold text-foundation-text">لصاحب الأرض</h3>
+              <p className="mt-2 text-sm leading-[23px] text-foundation-secondary">
+                أنشئ مشروعًا، راجع عروض المقاولين، وتابع مشروعاتك ومراحل تنفيذها.
+              </p>
+              <Link
+                to={ROUTES.REGISTER}
+                state={{ role: USER_ROLES.LANDOWNER }}
+                className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold text-foundation-primary hover:underline"
+              >
+                ابدأ كصاحب أرض
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            </Card>
+
+            <Card className="rounded-2xl border-foundation-border bg-foundation-background p-6">
+              <HardHat className="h-7 w-7 text-foundation-primary" />
+              <h3 className="mt-4 text-xl font-bold text-foundation-text">للمقاول</h3>
+              <p className="mt-2 text-sm leading-[23px] text-foundation-secondary">
+                أنشئ ملفك المهني، استعرض المشروعات المتاحة، وأدر العروض التي تقدمها.
+              </p>
+              <Link
+                to={ROUTES.REGISTER}
+                state={{ role: USER_ROLES.CONTRACTOR }}
+                className="mt-5 inline-flex min-h-11 items-center gap-2 font-semibold text-foundation-primary hover:underline"
+              >
+                انضم كمقاول
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-foundation-background">
+        <div className="mx-auto grid max-w-[1440px] gap-8 px-5 py-12 sm:px-8 md:grid-cols-[auto_1fr] md:items-center lg:px-20 lg:py-16">
+          <FileCheck2 className="h-10 w-10 text-foundation-accent-text" />
+          <div>
+            <h2 className="text-xl font-bold text-foundation-primary">اتفاق واضح بين الأطراف</h2>
+            <p className="mt-2 text-sm leading-[23px] text-foundation-secondary">
+              راجع نطاق العمل والتفاصيل مع الطرف الآخر قبل الاتفاق. المنصة أداة لإدارة المشروع، ولا تقدم خدمات الدفع أو ضمانًا ماليًا.
+            </p>
+          </div>
         </div>
       </section>
     </div>

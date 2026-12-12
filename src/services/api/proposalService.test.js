@@ -62,7 +62,82 @@ describe('proposalService write contracts', () => {
     const error = { code: '42501' };
     supabase.rpc.mockResolvedValue({ data: null, error });
 
-    await expect(proposalService.submitProposalWithBoq('package-2', {}, [])).rejects.toBe(error);
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 100,
+      proposed_duration_days: 25,
+    }, [{
+      item_description: 'Concrete',
+      quantity: 1,
+      unit: 'm3',
+      unit_price: 100,
+      total_price: 100,
+    }])).rejects.toBe(error);
+  });
+
+  it('rejects an empty BOQ before calling the database RPC', async () => {
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 0,
+      proposed_duration_days: 25,
+    }, [])).rejects.toMatchObject({ code: '23514' });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid package ID before calling the database RPC', async () => {
+    await expect(proposalService.submitProposalWithBoq('', {
+      total_price: 100,
+      proposed_duration_days: 25,
+    }, [{
+      item_description: 'Concrete',
+      quantity: 1,
+      unit: 'm3',
+      unit_price: 100,
+      total_price: 100,
+    }])).rejects.toMatchObject({ code: '23514' });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid BOQ quantities before calling the database RPC', async () => {
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 100,
+      proposed_duration_days: 25,
+    }, [{
+      item_description: 'Concrete',
+      quantity: -1,
+      unit: 'm3',
+      unit_price: 100,
+      total_price: -100,
+    }])).rejects.toMatchObject({ code: '23514' });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthenticated proposal submission', async () => {
+    supabase.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 100,
+      proposed_duration_days: 25,
+    }, [{
+      item_description: 'Concrete',
+      quantity: 1,
+      unit: 'm3',
+      unit_price: 100,
+      total_price: 100,
+    }])).rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('maps duplicate proposal RPC conflicts safely', async () => {
+    const duplicateError = { code: '23505', message: 'duplicate key value violates unique constraint' };
+    supabase.rpc.mockResolvedValue({ data: null, error: duplicateError });
+    await expect(proposalService.submitProposalWithBoq('package-2', {
+      total_price: 100,
+      proposed_duration_days: 25,
+    }, [{
+      item_description: 'Concrete',
+      quantity: 1,
+      unit: 'm3',
+      unit_price: 100,
+      total_price: 100,
+    }])).rejects.toBe(duplicateError);
   });
 
   it('updates only documented proposal fields for the current contractor', async () => {

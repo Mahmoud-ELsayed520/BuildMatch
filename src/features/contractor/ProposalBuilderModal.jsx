@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -46,6 +46,7 @@ export function ProposalBuilderModal({ isOpen, onClose, packageId, onSubmitted }
   const [eligibility, setEligibility] = useState('checking'); // checking | approved | blocked | error
   const [attempt, setAttempt] = useState(0);
   const [serverError, setServerError] = useState('');
+  const submissionLock = useRef(false);
 
   const {
     register,
@@ -76,6 +77,8 @@ export function ProposalBuilderModal({ isOpen, onClose, packageId, onSubmitted }
   }, [isOpen, user, attempt, reset]);
 
   const onSubmit = async (values) => {
+    if (submissionLock.current) return;
+    submissionLock.current = true;
     setServerError('');
     try {
       if (typeof proposalService.submitProposalWithBoq !== 'function') {
@@ -89,6 +92,8 @@ export function ProposalBuilderModal({ isOpen, onClose, packageId, onSubmitted }
       onClose();
     } catch (err) {
       setServerError(getProposalErrorMessage(err));
+    } finally {
+      submissionLock.current = false;
     }
   };
 

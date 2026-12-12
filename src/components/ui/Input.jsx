@@ -15,7 +15,7 @@ export const Input = forwardRef(function Input(
   return (
     <div className="w-full">
       {label && (
-        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
+        <label htmlFor={inputId} className="mb-1 block text-sm font-medium leading-5 text-foundation-secondary">
           {label}
         </label>
       )}
@@ -23,16 +23,16 @@ export const Input = forwardRef(function Input(
         id={inputId}
         ref={ref}
         className={cn(
-          'w-full px-3 py-2 text-sm leading-[23px] border rounded-[4px] shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-foundation-primary focus:border-foundation-primary transition-colors',
-          error ? 'border-foundation-danger focus:ring-foundation-danger' : 'border-foundation-border',
+          'min-h-12 w-full rounded-[4px] border bg-foundation-surface px-4 py-3 text-base leading-[26px] placeholder:text-foundation-pending focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-foundation-active focus-visible:border-foundation-active transition-colors',
+          error ? 'border-foundation-danger focus-visible:ring-foundation-danger' : 'border-foundation-border',
           className
         )}
         {...props}
         aria-invalid={error ? true : props['aria-invalid']}
         aria-describedby={describedBy}
       />
-      {error && <p id={messageId} className="mt-1 text-xs text-red-600 font-medium">{error}</p>}
-      {!error && helperText && <p id={messageId} className="mt-1 text-xs text-gray-500">{helperText}</p>}
+      {error && <p id={messageId} className="mt-1 text-xs font-medium text-foundation-danger">{error}</p>}
+      {!error && helperText && <p id={messageId} className="mt-1 text-xs text-foundation-secondary">{helperText}</p>}
     </div>
   );
 });

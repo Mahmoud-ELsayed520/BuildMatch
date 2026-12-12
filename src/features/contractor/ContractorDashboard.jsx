@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -17,16 +17,19 @@ function ContractorOverview() {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const requestSequence = useRef(0);
 
   const loadData = async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadError('');
     try {
-      setProposals((await proposalService.getMyProposals()) || []);
+      const nextProposals = (await proposalService.getMyProposals()) || [];
+      if (sequence === requestSequence.current) setProposals(nextProposals);
     } catch (err) {
-      setLoadError(parseSupabaseError(err));
+      if (sequence === requestSequence.current) setLoadError(parseSupabaseError(err));
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   };
 
@@ -35,14 +38,14 @@ function ContractorOverview() {
   }, []);
 
   return (
-    <div className="space-y-6">
+    <div dir="rtl" className="space-y-6 text-right">
       <PageHeader
         title="لوحة تحكم المقاول"
         description="استكشف حزم العمل المطروحة في السوق، تابع عروض الأسعار، وأدر تنفيذ المشروعات المتعاقد عليها."
         action={
           <Link to={ROUTES.CONTRACTOR_DISCOVERY}>
             <Button variant="primary">
-              <Search className="w-4 h-4 ml-2" />
+              <Search className="me-2 h-4 w-4" />
               تصفح المشاريع المفتوحة
             </Button>
           </Link>
@@ -50,21 +53,23 @@ function ContractorOverview() {
       />
 
       {loadError && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-foundation-danger bg-foundation-danger-tint p-3 text-sm text-foundation-danger">
           <span>{loadError}</span>
           <Button size="sm" variant="outline" onClick={loadData}>إعادة المحاولة</Button>
         </div>
       )}
 
+      {!loading && !loadError && (
+        <>
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-medium">العروض المقدمة</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">{proposals.length}</div>
+              <div className="text-sm font-medium text-foundation-secondary">العروض المقدمة</div>
+              <div className="mt-1 text-2xl font-bold text-foundation-text">{proposals.length}</div>
             </div>
-            <div className="p-3 bg-brand-50 text-brand-600 rounded-lg">
+            <div className="rounded-lg bg-foundation-active-tint p-3 text-foundation-primary">
               <FileText className="w-6 h-6" />
             </div>
           </div>
@@ -73,12 +78,12 @@ function ContractorOverview() {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-medium">عروض قيد المراجعة</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">
+              <div className="text-sm font-medium text-foundation-secondary">عروض قيد المراجعة</div>
+              <div className="mt-1 text-2xl font-bold text-foundation-text">
                 {proposals.filter((p) => p.status === 'submitted').length}
               </div>
             </div>
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-lg">
+            <div className="rounded-lg bg-foundation-review-tint p-3 text-foundation-review-text">
               <Clock className="w-6 h-6" />
             </div>
           </div>
@@ -87,12 +92,12 @@ function ContractorOverview() {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-xs text-gray-500 font-medium">عروض مقبولة (قيد التنفيذ)</div>
-              <div className="text-2xl font-bold text-gray-900 mt-1">
+              <div className="text-sm font-medium text-foundation-secondary">عروض مقبولة (قيد التنفيذ)</div>
+              <div className="mt-1 text-2xl font-bold text-foundation-text">
                 {proposals.filter((p) => p.status === 'accepted').length}
               </div>
             </div>
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
+            <div className="rounded-lg bg-foundation-success-tint p-3 text-foundation-success-text">
               <CheckCircle2 className="w-6 h-6" />
             </div>
           </div>
@@ -127,16 +132,16 @@ function ContractorOverview() {
               }
             />
           ) : (
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-foundation-border">
               {proposals.slice(0, 5).map((prop) => {
                 const status = getProposalStatusUi(prop.status);
                 return (
-                  <div key={prop.id} className="py-4 flex items-center justify-between">
+                  <div key={prop.id} className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center">
                     <div>
-                      <h4 className="text-sm font-semibold text-gray-900">
+                      <h4 className="text-sm font-semibold text-foundation-text">
                         {prop.package?.title || 'حزمة عمل'}
                       </h4>
-                      <p className="text-xs text-gray-500 mt-0.5">
+                      <p className="mt-0.5 text-xs text-foundation-secondary">
                         القيمة: {formatCurrency(prop.total_price)} • المدة المقترحة:{' '}
                         {prop.proposed_duration_days} يوم
                       </p>
@@ -149,6 +154,8 @@ function ContractorOverview() {
           )}
         </CardContent>
       </Card>
+        </>
+      )}
     </div>
   );
 }

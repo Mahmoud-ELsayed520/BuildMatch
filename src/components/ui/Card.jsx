@@ -4,7 +4,7 @@ import { cn } from '../../utils/cn';
 export function Card({ children, className, ...props }) {
   return (
     <div
-      className={cn('bg-foundation-surface border border-foundation-border rounded-lg shadow-sm p-6', className)}
+      className={cn('rounded-2xl border border-foundation-border bg-foundation-surface p-6', className)}
       {...props}
     >
       {children}
@@ -14,7 +14,7 @@ export function Card({ children, className, ...props }) {
 
 export function CardHeader({ children, className, ...props }) {
   return (
-    <div className={cn('border-b border-gray-100 pb-4 mb-4', className)} {...props}>
+    <div className={cn('mb-4 border-b border-foundation-border pb-4', className)} {...props}>
       {children}
     </div>
   );
@@ -30,7 +30,7 @@ export function CardTitle({ children, className, ...props }) {
 
 export function CardContent({ children, className, ...props }) {
   return (
-    <div className={cn('text-sm text-gray-600', className)} {...props}>
+    <div className={cn('text-sm text-foundation-secondary', className)} {...props}>
       {children}
     </div>
   );

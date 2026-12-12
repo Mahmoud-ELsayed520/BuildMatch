@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -75,8 +75,8 @@ function Pagination({ page, total, onPage }) {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (totalPages <= 1) return null;
   return (
-    <div className="flex items-center justify-between border-t border-gray-100 pt-4">
-      <p className="text-xs text-gray-500">الصفحة {page} من {totalPages}</p>
+    <div className="flex items-center justify-between border-t border-foundation-border pt-4">
+      <p className="text-xs text-foundation-secondary">الصفحة {page} من {totalPages}</p>
       <div className="flex gap-2">
         <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>السابق</Button>
         <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => onPage(page + 1)}>التالي</Button>
@@ -120,8 +120,10 @@ export function AdminDashboard() {
   const [selectedProjectLoading, setSelectedProjectLoading] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedUserLoading, setSelectedUserLoading] = useState(false);
+  const requestSequence = useRef(0);
 
   const loadDashboard = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setStatsError('');
     setVerificationError('');
@@ -129,6 +131,7 @@ export function AdminDashboard() {
       adminService.getPlatformStats(),
       adminService.getPendingVerifications(),
     ]);
+    if (sequence !== requestSequence.current) return;
     if (statsResult.status === 'fulfilled') {
       setStats(statsResult.value);
     } else {
@@ -141,23 +144,28 @@ export function AdminDashboard() {
       setVerifications([]);
       setVerificationError(parseSupabaseError(verificationsResult.reason));
     }
-    setLoading(false);
+    if (sequence === requestSequence.current) setLoading(false);
   }, []);
 
   const loadVerificationQueue = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setVerificationError('');
     try {
-      setVerifications(await adminService.getPendingVerifications());
+      const nextVerifications = await adminService.getPendingVerifications();
+      if (sequence === requestSequence.current) setVerifications(nextVerifications);
     } catch (err) {
-      setVerifications([]);
-      setVerificationError(parseSupabaseError(err));
+      if (sequence === requestSequence.current) {
+        setVerifications([]);
+        setVerificationError(parseSupabaseError(err));
+      }
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, []);
 
   const loadUsers = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadError('');
     try {
@@ -168,40 +176,48 @@ export function AdminDashboard() {
         page: userPage,
         pageSize: PAGE_SIZE,
       });
-      setUsers(result.users);
-      setUserTotal(result.total);
+      if (sequence === requestSequence.current) {
+        setUsers(result.users);
+        setUserTotal(result.total);
+      }
     } catch (err) {
-      setLoadError(parseSupabaseError(err));
+      if (sequence === requestSequence.current) setLoadError(parseSupabaseError(err));
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [search, roleFilter, verificationFilter, userPage]);
 
   const loadProjects = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadError('');
     try {
       const result = await adminService.getProjects({ search, status: statusFilter, page: projectPage, pageSize: PAGE_SIZE });
-      setProjects(result.projects);
-      setProjectTotal(result.total);
+      if (sequence === requestSequence.current) {
+        setProjects(result.projects);
+        setProjectTotal(result.total);
+      }
     } catch (err) {
-      setLoadError(parseSupabaseError(err));
+      if (sequence === requestSequence.current) setLoadError(parseSupabaseError(err));
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [search, statusFilter, projectPage]);
 
   const loadLogs = useCallback(async () => {
+    const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadError('');
     try {
       const result = await adminService.getAuditLogs({ search, action: actionFilter, page: logPage, pageSize: PAGE_SIZE });
-      setLogs(result.logs);
-      setLogTotal(result.total);
+      if (sequence === requestSequence.current) {
+        setLogs(result.logs);
+        setLogTotal(result.total);
+      }
     } catch (err) {
-      setLoadError(parseSupabaseError(err));
+      if (sequence === requestSequence.current) setLoadError(parseSupabaseError(err));
     } finally {
-      setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   }, [search, actionFilter, logPage]);
 
@@ -316,14 +332,14 @@ export function AdminDashboard() {
   };
 
   const renderTabs = () => (
-    <div className="flex gap-2 overflow-x-auto rounded-xl border border-gray-200 bg-white p-2">
+    <div className="flex gap-2 overflow-x-auto rounded-2xl border border-foundation-border bg-foundation-surface p-2">
       {tabs.map(({ path, label, icon: Icon }) => (
         <NavLink
           key={path}
           to={path}
           end={path === ROUTES.ADMIN_DASHBOARD}
-          className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
-            activePath === path ? 'bg-purple-50 text-purple-700' : 'text-gray-600 hover:bg-gray-50'
+          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active ${
+            activePath === path ? 'bg-foundation-active-tint text-foundation-primary' : 'text-foundation-secondary hover:bg-foundation-background'
           }`}
         >
           <Icon className="h-4 w-4" />
@@ -340,7 +356,7 @@ export function AdminDashboard() {
       ) : (
         <>
           {statsError && (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-foundation-review-tint bg-foundation-review-tint p-3 text-sm text-foundation-review-text">
               <span>{statsError}</span>
               <Button size="sm" variant="outline" onClick={loadDashboard}>إعادة المحاولة</Button>
             </div>
@@ -366,11 +382,11 @@ export function AdminDashboard() {
                 <Card key={label} className="p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-medium text-gray-500">{label}</p>
-                      <p className="mt-1 text-2xl font-bold text-gray-900">{value}</p>
-                      <p className="mt-1 text-xs text-gray-500">{definition}</p>
+                      <p className="text-xs font-medium text-foundation-secondary">{label}</p>
+                      <p className="mt-1 text-2xl font-bold text-foundation-text">{value}</p>
+                      <p className="mt-1 text-xs text-foundation-secondary">{definition}</p>
                     </div>
-                    <Icon className="h-5 w-5 text-purple-600" />
+                    <Icon className="h-5 w-5 text-foundation-primary" />
                   </div>
                 </Card>
               ))}
@@ -380,24 +396,24 @@ export function AdminDashboard() {
             <Card>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
-                  <ScrollText className="h-5 w-5 text-purple-600" />
+                  <ScrollText className="h-5 w-5 text-foundation-primary" />
                   آخر نشاط إداري موثق
                 </CardTitle>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-foundation-secondary">
                   يعرض أحدث قرارات توثيق المقاولين وتحديثات البلاغات فقط، وليس سجلًا كاملًا لكل نشاط المنصة.
                 </p>
               </CardHeader>
               <CardContent>
                 {stats.recentActivity.length === 0 ? (
-                  <p className="py-6 text-center text-sm text-gray-500">لا توجد أحداث إدارية موثقة ضمن هذا النطاق.</p>
+                  <p className="py-6 text-center text-sm text-foundation-secondary">لا توجد أحداث إدارية موثقة ضمن هذا النطاق.</p>
                 ) : (
-                  <ul className="divide-y divide-gray-100">
+                  <ul className="divide-y divide-foundation-border">
                     {stats.recentActivity.map((event) => (
                       <li key={`${event.action}-${event.createdAt}`} className="py-3">
-                        <p className="text-sm font-medium text-gray-800">
+                        <p className="text-sm font-medium text-foundation-text">
                           {ADMIN_ACTIVITY_LABELS[event.action] || 'سُجّل حدث إداري.'}
                         </p>
-                        <p className="mt-1 text-xs text-gray-500">
+                        <p className="mt-1 text-xs text-foundation-secondary">
                           {event.actorName || 'مسؤول غير متاح'} • {new Date(event.createdAt).toLocaleString('ar-EG')}
                         </p>
                       </li>
@@ -407,7 +423,7 @@ export function AdminDashboard() {
               </CardContent>
             </Card>
           )}
-          {actionSuccess && <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{actionSuccess}</div>}
+          {actionSuccess && <div role="status" className="rounded-lg border border-foundation-success-tint bg-foundation-success-tint p-3 text-sm text-foundation-success-text">{actionSuccess}</div>}
           {renderVerifications()}
         </>
       )}
@@ -418,37 +434,37 @@ export function AdminDashboard() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <UserCheck className="h-5 w-5 text-purple-600" />
+          <UserCheck className="h-5 w-5 text-foundation-primary" />
           طلبات توثيق المقاولين
         </CardTitle>
       </CardHeader>
       <CardContent>
         {verificationError ? (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-4 text-sm text-foundation-danger">
             <p>{verificationError}</p>
             <Button className="mt-3" size="sm" variant="outline" onClick={loadVerificationQueue}>إعادة المحاولة</Button>
           </div>
         ) : verifications.length === 0 ? (
-          <p className="py-8 text-center text-sm text-gray-500">لا توجد طلبات توثيق معلقة حاليًا.</p>
+          <p className="py-8 text-center text-sm text-foundation-secondary">لا توجد طلبات توثيق معلقة حاليًا.</p>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-foundation-border">
             {verifications.map((item) => (
               <div key={item.id} className="py-4">
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                   <div>
-                    <h3 className="text-sm font-bold text-gray-900">{item.business_name || 'مقاول دون اسم تجاري'}</h3>
-                    <p className="mt-1 text-xs text-gray-500">
+                    <h3 className="text-sm font-bold text-foundation-text">{item.business_name || 'مقاول دون اسم تجاري'}</h3>
+                    <p className="mt-1 text-xs text-foundation-secondary">
                       {item.profiles?.full_name || 'اسم غير متاح'}
                       {item.profiles?.phone ? ` • ${item.profiles.phone}` : ''}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <Badge variant="warning">قيد المراجعة</Badge>
-                      <span className="text-xs text-gray-400">{item.verification_documents?.length || 0} مستند</span>
+                      <span className="text-xs text-foundation-pending">{item.verification_documents?.length || 0} مستند</span>
                     </div>
                     {item.verification_documents?.length > 0 && (
                       <ul className="mt-3 space-y-2">
                         {item.verification_documents.map((document) => (
-                          <li key={document.id} className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
+                          <li key={document.id} className="flex flex-wrap items-center gap-2 text-xs text-foundation-secondary">
                             <span>{DOCUMENT_TYPE_LABELS[document.document_type] || document.document_type} — {document.file_name}</span>
                             <Button
                               size="sm"
@@ -508,8 +524,8 @@ export function AdminDashboard() {
         <div className="grid gap-3 md:grid-cols-[1fr_180px_180px]">
           <Input label="البحث بالاسم أو البريد أو الهاتف" value={search} onChange={(event) => { setSearch(event.target.value); setUserPage(1); }} />
           <div>
-            <label htmlFor="admin-user-role" className="mb-1 block text-sm font-medium text-gray-700">الدور</label>
-            <select id="admin-user-role" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setUserPage(1); }}>
+            <label htmlFor="admin-user-role" className="mb-1 block text-sm font-medium text-foundation-secondary">الدور</label>
+            <select id="admin-user-role" className="min-h-11 w-full rounded-lg border border-foundation-border bg-foundation-surface px-3 py-2 text-sm text-foundation-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active" value={roleFilter} onChange={(event) => { setRoleFilter(event.target.value); setUserPage(1); }}>
               <option value="">كل الأدوار</option>
               <option value="landowner">ملاك المشاريع</option>
               <option value="contractor">المقاولون</option>
@@ -517,8 +533,8 @@ export function AdminDashboard() {
             </select>
           </div>
           <div>
-            <label htmlFor="admin-user-verification" className="mb-1 block text-sm font-medium text-gray-700">حالة التوثيق</label>
-            <select id="admin-user-verification" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" value={verificationFilter} onChange={(event) => { setVerificationFilter(event.target.value); setUserPage(1); }}>
+            <label htmlFor="admin-user-verification" className="mb-1 block text-sm font-medium text-foundation-secondary">حالة التوثيق</label>
+            <select id="admin-user-verification" className="min-h-11 w-full rounded-lg border border-foundation-border bg-foundation-surface px-3 py-2 text-sm text-foundation-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active" value={verificationFilter} onChange={(event) => { setVerificationFilter(event.target.value); setUserPage(1); }}>
               <option value="">كل حالات التوثيق</option>
               <option value="pending">قيد المراجعة</option>
               <option value="approved">معتمد</option>
@@ -527,19 +543,19 @@ export function AdminDashboard() {
           </div>
         </div>
         {loading || selectedUserLoading ? <div className="flex justify-center py-12"><Spinner /></div> : loadError ? (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-4 text-sm text-foundation-danger">
             <p>{loadError}</p><Button className="mt-3" size="sm" variant="outline" onClick={loadUsers}>إعادة المحاولة</Button>
           </div>
         ) : users.length === 0 ? (
-          <p className="py-10 text-center text-sm text-gray-500">لا توجد حسابات مطابقة لبحثك.</p>
+          <p className="py-10 text-center text-sm text-foundation-secondary">لا توجد حسابات مطابقة لبحثك.</p>
         ) : (
           <>
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-foundation-border">
               {users.map((user) => (
                 <div key={user.id} className="flex flex-col justify-between gap-3 py-3 md:flex-row md:items-center">
-                  <button type="button" className="min-w-0 text-right focus:outline-none focus:ring-2 focus:ring-foundation-primary" onClick={() => openUser(user.id)}>
-                    <p className="text-sm font-semibold text-gray-900">{user.full_name || 'اسم غير متاح'}</p>
-                    <p className="truncate text-xs text-gray-500">{user.email || 'البريد غير متاح'} • {user.phone || 'لا يوجد رقم هاتف'} • {user.city || 'المدينة غير متاحة'}</p>
+                  <button type="button" className="min-w-0 rounded text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active" onClick={() => openUser(user.id)}>
+                    <p className="text-sm font-semibold text-foundation-text">{user.full_name || 'اسم غير متاح'}</p>
+                    <p className="truncate text-xs text-foundation-secondary">{user.email || 'البريد غير متاح'} • {user.phone || 'لا يوجد رقم هاتف'} • {user.city || 'المدينة غير متاحة'}</p>
                   </button>
                   <div className="flex items-center gap-2">
                     {user.role === 'contractor' && user.verification_status && (
@@ -564,12 +580,12 @@ export function AdminDashboard() {
           <CardContent className="space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-bold text-gray-900">{selectedUser.full_name || 'اسم غير متاح'}</h3>
-                <p className="mt-1 text-sm text-gray-600">{selectedUser.email || 'البريد غير متاح'}</p>
+                <h3 className="font-bold text-foundation-text">{selectedUser.full_name || 'اسم غير متاح'}</h3>
+                <p className="mt-1 text-sm text-foundation-secondary">{selectedUser.email || 'البريد غير متاح'}</p>
               </div>
               <Button size="sm" variant="ghost" onClick={() => setSelectedUser(null)}>إغلاق</Button>
             </div>
-            <div className="grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
+            <div className="grid gap-3 text-sm text-foundation-secondary sm:grid-cols-2">
               <p>المعرّف: <span className="break-all">{selectedUser.id}</span></p>
               <p>الدور: {ROLE_LABELS[selectedUser.role] || selectedUser.role}</p>
               <p>الهاتف: {selectedUser.phone || 'غير متاح'}</p>
@@ -578,17 +594,17 @@ export function AdminDashboard() {
               <p>آخر تحديث: {selectedUser.updated_at ? new Date(selectedUser.updated_at).toLocaleString('ar-EG') : 'غير متاح'}</p>
             </div>
             {selectedUser.role === 'contractor' && (
-              <div className="space-y-3 rounded-lg border border-gray-100 p-4">
-                <p className="text-sm font-semibold text-gray-900">الملف المهني للمقاول</p>
+              <div className="space-y-3 rounded-lg border border-foundation-border p-4">
+                <p className="text-sm font-semibold text-foundation-text">الملف المهني للمقاول</p>
                 {selectedUser.contractor_profiles ? (
-                  <div className="grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
+                  <div className="grid gap-3 text-sm text-foundation-secondary sm:grid-cols-2">
                     <p>الاسم التجاري: {selectedUser.contractor_profiles.business_name}</p>
                     <p>حالة التوثيق: {selectedUser.contractor_profiles.verification_status}</p>
                     <p>سنوات الخبرة: {selectedUser.contractor_profiles.years_of_experience ?? 'غير متاح'}</p>
                     <p>التخصصات: {(selectedUser.contractor_profiles.specializations || []).join('، ') || 'غير متاح'}</p>
                   </div>
                 ) : (
-                  <p className="text-sm text-gray-500">لا يوجد ملف مقاول مسجل.</p>
+                  <p className="text-sm text-foundation-secondary">لا يوجد ملف مقاول مسجل.</p>
                 )}
               </div>
             )}
@@ -606,27 +622,27 @@ export function AdminDashboard() {
           <div className="grid gap-3 md:grid-cols-[1fr_220px]">
             <Input label="البحث باسم المشروع" value={search} onChange={(event) => { setSearch(event.target.value); setProjectPage(1); }} />
             <div>
-              <label htmlFor="admin-project-status" className="mb-1 block text-sm font-medium text-gray-700">الحالة</label>
-              <select id="admin-project-status" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setProjectPage(1); }}>
+              <label htmlFor="admin-project-status" className="mb-1 block text-sm font-medium text-foundation-secondary">الحالة</label>
+              <select id="admin-project-status" className="min-h-11 w-full rounded-lg border border-foundation-border bg-foundation-surface px-3 py-2 text-sm text-foundation-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active" value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setProjectPage(1); }}>
                 <option value="">كل الحالات</option>
                 {Object.entries(PROJECT_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
           </div>
           {loading || selectedProjectLoading ? <div className="flex justify-center py-12"><Spinner /></div> : loadError ? (
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-4 text-sm text-foundation-danger">
               <p>{loadError}</p><Button className="mt-3" size="sm" variant="outline" onClick={loadProjects}>إعادة المحاولة</Button>
             </div>
           ) : projects.length === 0 ? (
-            <p className="py-10 text-center text-sm text-gray-500">لا توجد مشاريع مطابقة لبحثك.</p>
+            <p className="py-10 text-center text-sm text-foundation-secondary">لا توجد مشاريع مطابقة لبحثك.</p>
           ) : (
             <>
-              <div className="divide-y divide-gray-100">
+              <div className="divide-y divide-foundation-border">
                 {projects.map((project) => (
                   <div key={project.id} className="flex flex-col justify-between gap-3 py-4 md:flex-row md:items-center">
                     <div>
-                      <p className="text-sm font-bold text-gray-900">{project.title}</p>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="text-sm font-bold text-foundation-text">{project.title}</p>
+                      <p className="mt-1 text-xs text-foundation-secondary">
                         مالك المشروع: {project.profiles?.full_name || 'غير متاح'}
                         • {PROJECT_STATUS_LABELS[project.status] || project.status}
                         • {project.project_packages?.[0]?.count ?? 0} حزمة
@@ -647,12 +663,12 @@ export function AdminDashboard() {
           <CardContent className="space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="font-bold text-gray-900">{selectedProject.title}</h3>
-                <p className="mt-1 text-sm text-gray-600">{selectedProject.description}</p>
+                <h3 className="font-bold text-foundation-text">{selectedProject.title}</h3>
+                <p className="mt-1 text-sm text-foundation-secondary">{selectedProject.description}</p>
               </div>
               <Button size="sm" variant="ghost" onClick={() => setSelectedProject(null)}>إغلاق</Button>
             </div>
-            <div className="grid gap-3 text-sm text-gray-700 sm:grid-cols-2">
+            <div className="grid gap-3 text-sm text-foundation-secondary sm:grid-cols-2">
               <p>المالك: {selectedProject.profiles?.full_name || 'غير متاح'}</p>
               <p>الحالة: {PROJECT_STATUS_LABELS[selectedProject.status] || selectedProject.status}</p>
               <p>المدينة: {selectedProject.city || 'غير محدد'}</p>
@@ -660,11 +676,11 @@ export function AdminDashboard() {
               <p>الميزانية: {formatCurrency(selectedProject.estimated_budget)}</p>
             </div>
             {selectedProject.project_packages?.length > 0 && (
-              <div className="divide-y divide-gray-100 rounded-lg border border-gray-100">
+              <div className="divide-y divide-foundation-border rounded-lg border border-foundation-border">
                 {selectedProject.project_packages.map((pkg) => (
                   <div key={pkg.id} className="p-3">
-                    <p className="text-sm font-semibold text-gray-900">{pkg.title}</p>
-                    <p className="mt-1 text-xs text-gray-500">{pkg.status} • المقاول: {pkg.assigned_contractor?.business_name || 'غير مسند'} • العروض: {pkg.proposals?.[0]?.count ?? 0}</p>
+                    <p className="text-sm font-semibold text-foundation-text">{pkg.title}</p>
+                    <p className="mt-1 text-xs text-foundation-secondary">{pkg.status} • المقاول: {pkg.assigned_contractor?.business_name || 'غير مسند'} • العروض: {pkg.proposals?.[0]?.count ?? 0}</p>
                   </div>
                 ))}
               </div>
@@ -682,8 +698,8 @@ export function AdminDashboard() {
         <div className="grid gap-3 md:grid-cols-[1fr_220px]">
           <Input label="البحث بالإجراء أو نوع الكيان" value={search} onChange={(event) => { setSearch(event.target.value); setLogPage(1); }} />
           <div>
-            <label htmlFor="admin-log-action" className="mb-1 block text-sm font-medium text-gray-700">الإجراء</label>
-            <select id="admin-log-action" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" value={actionFilter} onChange={(event) => { setActionFilter(event.target.value); setLogPage(1); }}>
+            <label htmlFor="admin-log-action" className="mb-1 block text-sm font-medium text-foundation-secondary">الإجراء</label>
+            <select id="admin-log-action" className="min-h-11 w-full rounded-lg border border-foundation-border bg-foundation-surface px-3 py-2 text-sm text-foundation-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foundation-active" value={actionFilter} onChange={(event) => { setActionFilter(event.target.value); setLogPage(1); }}>
               <option value="">كل الإجراءات</option>
               <option value="ADMIN_VERIFY_CONTRACTOR">اعتماد أو رفض التوثيق</option>
               <option value="SELECT_CONTRACTOR_PROPOSAL">ترسية حزمة عمل</option>
@@ -692,27 +708,27 @@ export function AdminDashboard() {
           </div>
         </div>
         {loading ? <div className="flex justify-center py-12"><Spinner /></div> : loadError ? (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-4 text-sm text-foundation-danger">
             <p>{loadError}</p><Button className="mt-3" size="sm" variant="outline" onClick={loadLogs}>إعادة المحاولة</Button>
           </div>
         ) : logs.length === 0 ? (
-          <p className="py-10 text-center text-sm text-gray-500">لا توجد أحداث تدقيق مطابقة.</p>
+          <p className="py-10 text-center text-sm text-foundation-secondary">لا توجد أحداث تدقيق مطابقة.</p>
         ) : (
           <>
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-foundation-border">
               {logs.map((log) => (
                 <div key={log.id} className="py-4">
                   <div className="flex flex-col justify-between gap-2 md:flex-row">
                     <div>
-                      <p className="text-sm font-bold text-gray-900">{log.action}</p>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <p className="text-sm font-bold text-foundation-text">{log.action}</p>
+                      <p className="mt-1 text-xs text-foundation-secondary">
                         المنفذ: {log.actor?.full_name || 'غير متاح'}
                         • الكيان: {log.entity_type || 'غير محدد'}
                         • المعرّف: {log.entity_id || 'غير محدد'}
                       </p>
-                      <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-gray-50 p-2 text-xs text-gray-600">{redactAuditDetails(log.details)}</pre>
+                      <pre className="mt-2 whitespace-pre-wrap rounded-lg bg-foundation-background p-2 text-xs text-foundation-secondary">{redactAuditDetails(log.details)}</pre>
                     </div>
-                    <time className="shrink-0 text-xs text-gray-400" dateTime={log.created_at}>
+                    <time className="shrink-0 text-xs text-foundation-pending" dateTime={log.created_at}>
                       {log.created_at ? new Date(log.created_at).toLocaleString('ar-EG') : 'وقت غير متاح'}
                     </time>
                   </div>
@@ -733,7 +749,7 @@ export function AdminDashboard() {
         description="إدارة التوثيق والمستخدمين والمشاريع والبلاغات وسجلات التدقيق."
       />
       {documentError && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-3 text-sm text-foundation-danger">
           {documentError}
         </div>
       )}
@@ -741,11 +757,11 @@ export function AdminDashboard() {
       {activePath === ROUTES.ADMIN_DASHBOARD && renderOverview()}
       {activePath === ROUTES.ADMIN_VERIFICATIONS && (
         <Card>
-          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><UserCheck className="h-5 w-5 text-purple-600" />تدقيق طلبات المقاولين</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2 text-base"><UserCheck className="h-5 w-5 text-foundation-primary" />تدقيق طلبات المقاولين</CardTitle></CardHeader>
           <CardContent>
-            {loading ? <div className="flex justify-center py-12"><Spinner /></div> : loadError ? (
-              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                <p>{loadError}</p><Button className="mt-3" size="sm" variant="outline" onClick={loadDashboard}>إعادة المحاولة</Button>
+            {loading ? <div className="flex justify-center py-12"><Spinner /></div> : verificationError ? (
+              <div role="alert" className="rounded-lg border border-foundation-danger-tint bg-foundation-danger-tint p-4 text-sm text-foundation-danger">
+                <p>{verificationError}</p><Button className="mt-3" size="sm" variant="outline" onClick={loadVerificationQueue}>إعادة المحاولة</Button>
               </div>
             ) : renderVerifications()}
           </CardContent>

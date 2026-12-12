@@ -3,17 +3,17 @@ import { cn } from '../../utils/cn';
 
 export function Badge({ children, variant = 'default', className }) {
   const variants = {
-    default: 'bg-gray-100 text-gray-800',
-    success: 'bg-green-100 text-green-800 border border-green-200',
-    warning: 'bg-amber-100 text-amber-800 border border-amber-200',
-    danger: 'bg-red-100 text-red-800 border border-red-200',
-    brand: 'bg-brand-50 text-brand-700 border border-brand-200',
+    default: 'bg-foundation-background text-foundation-secondary',
+    success: 'border border-foundation-success-tint bg-foundation-success-tint text-foundation-success-text',
+    warning: 'border border-foundation-review-tint bg-foundation-review-tint text-foundation-review-text',
+    danger: 'border border-foundation-danger-tint bg-foundation-danger-tint text-foundation-danger',
+    brand: 'border border-foundation-active-tint bg-foundation-active-tint text-foundation-primary',
   };
 
   return (
     <span
       className={cn(
-        'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold',
+        'inline-flex items-center rounded-lg px-3 py-1 text-xs font-medium',
         variants[variant],
         className
       )}

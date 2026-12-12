@@ -2,10 +2,10 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { ROUTES } from '../../constants/routes';
-import { Building2, LogOut, ShieldCheck } from 'lucide-react';
+import { Building2, LogOut, Menu, ShieldCheck } from 'lucide-react';
 import { Button } from '../ui/Button';
 
-export function Navbar() {
+export function Navbar({ onOpenMenu, navigationOpen = false }) {
   const { user, profile, logout, isLandowner, isContractor, isAdmin } = useAuth();
   const navigate = useNavigate();
   const logoDestination = !user
@@ -30,60 +30,80 @@ export function Navbar() {
   };
 
   return (
-    <nav dir="rtl" className="bg-foundation-surface border-b border-foundation-border sticky top-0 z-40">
+    <nav dir="rtl" className="sticky top-0 z-40 border-b border-foundation-border bg-foundation-surface">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
+        <div className="flex h-[68px] items-center justify-between md:h-[72px]">
           <div className="flex items-center gap-3">
-            <Link to={logoDestination} className="flex items-center gap-2 font-bold text-xl text-foundation-primary">
-              <Building2 className="w-7 h-7 text-foundation-primary" />
+            <Link to={logoDestination} className="flex items-center gap-2 text-lg font-bold text-foundation-primary sm:text-xl">
+              <Building2 className="h-6 w-6 text-foundation-primary sm:h-7 sm:w-7" />
               <span>BuildMatch</span>
             </Link>
-            <span className="hidden md:inline text-xs text-gray-400 font-medium border-l border-gray-200 pl-3">
-              منصة مطابقة وإدارة مشاريع البناء
+            <span className="hidden border-l border-foundation-border ps-3 text-xs font-medium text-foundation-secondary md:inline">
+              ابنِ على اختيار واضح
             </span>
           </div>
 
           <div className="flex items-center gap-4">
+            {onOpenMenu && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="lg:hidden"
+                aria-controls="dashboard-navigation"
+                aria-expanded={navigationOpen}
+                onClick={onOpenMenu}
+              >
+                <Menu className="me-2 h-4 w-4" />
+                القائمة
+              </Button>
+            )}
             {user ? (
               <div className="flex items-center gap-3">
-                <div className="text-right hidden sm:block">
-                  <div className="text-sm font-semibold text-gray-800">
+                <div className="hidden text-right xl:block">
+                  <div className="text-sm font-semibold text-foundation-text">
                     {profile?.full_name || user.email}
                   </div>
-                  <div className="text-xs text-brand-600 capitalize">
+                  <div className="text-xs capitalize text-foundation-secondary">
                     {profile?.role || 'مستخدم'}
                   </div>
                 </div>
 
                 {isLandowner && (
                   <>
-                    <Link to={ROUTES.CONTRACTOR_DIRECTORY} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
+                    <Link to={ROUTES.CONTRACTOR_DIRECTORY} className="hidden text-sm font-medium text-foundation-secondary hover:text-foundation-primary xl:inline-flex">
                       دليل المقاولين
                     </Link>
-                    <Link to={ROUTES.LANDOWNER_DASHBOARD} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
+                    <Link to={ROUTES.LANDOWNER_DASHBOARD} className="hidden text-sm font-medium text-foundation-secondary hover:text-foundation-primary xl:inline-flex">
                     لوحة المالك
                     </Link>
                   </>
                 )}
                 {isContractor && (
-                  <Link to={ROUTES.CONTRACTOR_DASHBOARD} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
+                  <Link to={ROUTES.CONTRACTOR_DASHBOARD} className="hidden text-sm font-medium text-foundation-secondary hover:text-foundation-primary xl:inline-flex">
                     لوحة المقاول
                   </Link>
                 )}
                 {isAdmin && (
-                  <Link to={ROUTES.ADMIN_DASHBOARD} className="text-sm text-foundation-primary hover:brightness-90 font-medium flex items-center gap-1">
+                  <Link to={ROUTES.ADMIN_DASHBOARD} className="hidden items-center gap-1 text-sm font-medium text-foundation-primary hover:brightness-90 xl:inline-flex">
                     <ShieldCheck className="w-4 h-4" />
                     لوحة الإدارة
                   </Link>
                 )}
 
-                <Button variant="ghost" size="sm" onClick={handleLogout} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                  <LogOut className="w-4 h-4 ml-1" />
+                <Button variant="ghost" size="sm" onClick={handleLogout} className="text-foundation-danger hover:bg-foundation-danger-tint hover:text-foundation-danger">
+                  <LogOut className="me-1 h-4 w-4" />
                   خروج
                 </Button>
               </div>
             ) : (
               <div className="flex items-center gap-2">
+                <Link to={`${ROUTES.HOME}#how-it-works`} className="hidden text-sm font-medium text-foundation-secondary hover:text-foundation-primary md:inline-flex">
+                  كيف تعمل المنصة
+                </Link>
+                <Link to={ROUTES.CONTRACTOR_DIRECTORY} className="hidden text-sm font-medium text-foundation-secondary hover:text-foundation-primary md:inline-flex">
+                  المقاولون
+                </Link>
                 <Link to={ROUTES.LOGIN}>
                   <Button variant="outline" size="sm">تسجيل الدخول</Button>
                 </Link>

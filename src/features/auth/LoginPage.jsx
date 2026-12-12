@@ -9,12 +9,14 @@ import { Button } from '../../components/ui/Button';
 import { ROUTES } from '../../constants/routes';
 import { getSafeAuthDiagnostic, parseSupabaseError } from '../../utils/errors';
 import { getRoleHomePath, getSafeReturnPath } from '../../utils/authRedirects';
+import { Eye, EyeOff } from 'lucide-react';
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverError, setServerError] = useState(null);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   const {
     register,
@@ -39,14 +41,14 @@ export function LoginPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-xl font-bold text-gray-900">تسجيل الدخول إلى حسابك</h2>
-        <p className="mt-1 text-sm text-gray-500">أدخل بياناتك للمتابعة إلى المنصة</p>
+    <div dir="rtl" className="space-y-6 text-right">
+      <div>
+        <h2 className="text-[32px] font-bold leading-[52px] text-foundation-primary">تسجيل الدخول</h2>
+        <p className="mt-1 text-base text-foundation-secondary">أهلًا بعودتك إلى بيلد ماتش</p>
       </div>
 
       {serverError && (
-        <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
+        <div role="alert" className="rounded-lg border border-foundation-danger bg-foundation-danger-tint p-3 text-sm text-foundation-danger">
           {serverError}
         </div>
       )}
@@ -62,23 +64,33 @@ export function LoginPage() {
 
         <Input
           label="كلمة المرور"
-          type="password"
+          type={passwordVisible ? 'text' : 'password'}
           placeholder="••••••••"
           error={errors.password?.message}
           {...register('password')}
         />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-pressed={passwordVisible}
+          onClick={() => setPasswordVisible((visible) => !visible)}
+        >
+          {passwordVisible ? <EyeOff className="me-2 h-4 w-4" /> : <Eye className="me-2 h-4 w-4" />}
+          {passwordVisible ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+        </Button>
 
-        <Button type="submit" variant="primary" className="w-full mt-2" loading={isSubmitting}>
+        <Button type="submit" variant="primary" className="mt-2 w-full" loading={isSubmitting}>
           تسجيل الدخول
         </Button>
       </form>
 
-      <div className="text-center text-sm text-gray-600 pt-2 border-t border-gray-100">
-        <Link to={ROUTES.FORGOT_PASSWORD} className="block mb-3 text-brand-600 hover:text-brand-700 font-semibold">
+      <div className="border-t border-foundation-border pt-4 text-sm text-foundation-secondary">
+        <Link to={ROUTES.FORGOT_PASSWORD} className="mb-3 block font-semibold text-foundation-primary hover:underline">
           نسيت كلمة المرور؟
         </Link>
         ليس لديك حساب؟{' '}
-        <Link to={ROUTES.REGISTER} className="text-brand-600 hover:text-brand-700 font-semibold">
+        <Link to={ROUTES.REGISTER} className="font-semibold text-foundation-primary hover:underline">
           سجل الآن مجاناً
         </Link>
       </div>
