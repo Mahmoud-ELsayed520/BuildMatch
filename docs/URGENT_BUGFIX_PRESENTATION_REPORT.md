@@ -189,6 +189,19 @@
 - Hosted Supabase CLI read-only result confirmed the hosted BuildMatch database is PostgreSQL `17.12.0.000`, but only migrations through `20261127130000` are remote; migrations 20261211–20261212 are not applied.
 - Therefore database security verification and hosted migration compatibility remain BLOCKED.
 
+## Final production evidence
+
+- Vercel deployment ID: `dpl_7TFGpwqFdEHPcQ1ovivZVswicWMo`
+- Vercel status: `READY`
+- Production URL: https://build-match-virid.vercel.app
+- GitHub deployed SHA: `39a28f5dfd141163f99e2bf98181a2514366fb91`
+- Route smoke tests: `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/confirmed`, `/admin`, and an unknown route all returned HTTP 200.
+- Admin login smoke: HTTP 200 auth token, `/admin` loaded, no alert, Admin dashboard RPCs returned HTTP 200.
+- Contractor approval smoke: `mohamed magdy` changed from `pending` to `approved` with `verified_by` set to the production admin account.
+- Production cancellation/publish RPC availability: `publish_project` and `cancel_project` exist; project mutations were not executed on real user data.
+- Hosted directory migration: effective privileges verified (`anon=false`, `authenticated=true`, `service_role=true`).
+- Final status remains `PARTIALLY ACCEPTED` until real isolated PostgreSQL 17 RLS/concurrency suite is executed.
+
 ## Vercel Delivery Decision
 
 - Vercel CLI authentication succeeded.
