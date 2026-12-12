@@ -18,7 +18,7 @@ export const projectService = {
   async getPublishedProjects({ city, search } = {}) {
     let query = supabase
       .from('projects')
-      .select('*, profiles(full_name), project_packages!inner(*)')
+      .select('*, project_packages!inner(*)')
       .in('status', ['open_for_proposals', 'under_review'])
       .in('project_packages.status', ['open', 'under_review'])
       .order('created_at', { ascending: false });

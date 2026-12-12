@@ -65,7 +65,7 @@ describe('projectService.getPublishedProjects', () => {
     await expect(projectService.getPublishedProjects()).resolves.toEqual([]);
 
     expect(from).toHaveBeenCalledWith('projects');
-    expect(query.select).toHaveBeenCalledWith('*, profiles(full_name), project_packages!inner(*)');
+    expect(query.select).toHaveBeenCalledWith('*, project_packages!inner(*)');
     expect(query.in).toHaveBeenNthCalledWith(1, 'status', ['open_for_proposals', 'under_review']);
     expect(query.in).toHaveBeenNthCalledWith(2, 'project_packages.status', ['open', 'under_review']);
   });

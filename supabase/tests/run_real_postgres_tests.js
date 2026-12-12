@@ -371,13 +371,16 @@ async function executeMigrationCycle(cycleNumber) {
   const migrationFilesOnDisk = fs.readdirSync(migrationsDir)
     .filter((filename) => /^\d{14}_.*\.sql$/.test(filename))
     .sort();
-  if (migrationFilesOnDisk.length !== 33) {
+  if (migrationFilesOnDisk.length !== 34) {
     throw new Error(
-      `Expected 33 chronological migration files, found ${migrationFilesOnDisk.length}.`,
+      `Expected 34 chronological migration files, found ${migrationFilesOnDisk.length}.`,
     );
   }
   if (!migrationFilesOnDisk.includes('20261212100000_harden_public_contractor_directory.sql')) {
     throw new Error('Required contractor-directory security migration is missing.');
+  }
+  if (!migrationFilesOnDisk.includes('20261212180000_fix_published_package_discovery.sql')) {
+    throw new Error('Required published-package discovery migration is missing.');
   }
   console.log(`[MIGRATION RUN #${cycleNumber}] Migration inventory: ${migrationFilesOnDisk.length} SQL files`);
 
@@ -435,8 +438,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261212080000_admin_user_directory_rpc.sql');
     await runMigrationFile(client, '20261212090000_admin_dashboard_metrics_and_report_duplicates.sql');
     await runMigrationFile(client, '20261212100000_harden_public_contractor_directory.sql');
+    await runMigrationFile(client, '20261212180000_fix_published_package_discovery.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 33 forward migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 34 forward migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
