@@ -10,7 +10,8 @@ async function getProjectsWithPackages() {
 
   return Promise.all(
     projects.map(async (project) => {
-      const packages = await packageService.getPackagesByProject(project.id);
+      const packages = await packageService.getPackagesByProject(project.id)
+        .catch(() => []);
       return { ...project, packages };
     })
   );

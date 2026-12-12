@@ -59,4 +59,24 @@ describe('landowner dashboard partial loading', () => {
       activities: [],
     });
   });
+
+  it('keeps projects visible when package loading fails for one project', async () => {
+    mocks.getMyProjects.mockResolvedValue([
+      { id: 'project-1', title: 'فيلا', city: 'القاهرة', status: 'open_for_proposals' },
+    ]);
+    mocks.getPackagesByProject.mockRejectedValue({ code: '42501', message: 'private' });
+
+    await expect(getDashboardData()).resolves.toEqual({
+      projects: [{
+        id: 'project-1',
+        title: 'فيلا',
+        city: 'القاهرة',
+        status: 'open_for_proposals',
+        packages: [],
+      }],
+      reviews: [],
+      changes: [],
+      activities: [],
+    });
+  });
 });

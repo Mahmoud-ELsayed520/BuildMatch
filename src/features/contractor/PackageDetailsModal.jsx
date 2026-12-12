@@ -81,7 +81,7 @@ export function PackageDetailsModal({ item, isOpen, onClose, applyState, onApply
         )}
         {applyState === 'context-unavailable' && (
           <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-            تعذر التحقق من حالة حسابك أو العروض السابقة. حدّث الصفحة أو أعد المحاولة قبل تقديم عرض.
+            تعذر تأكيد حالة التوثيق أو العروض الحالية. حدّث الصفحة وأعد المحاولة قبل تقديم عرض.
           </div>
         )}
 
