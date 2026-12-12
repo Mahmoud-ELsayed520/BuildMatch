@@ -22,17 +22,7 @@ ALTER VIEW public.contractor_public_directory
 
 REVOKE ALL ON TABLE public.contractor_public_directory
   FROM PUBLIC, anon, authenticated;
-GRANT SELECT (
-  id,
-  business_name,
-  bio,
-  specializations,
-  years_of_experience,
-  portfolio_items,
-  city,
-  avatar_url
-) ON TABLE public.contractor_public_directory
-TO authenticated;
+GRANT SELECT ON TABLE public.contractor_public_directory TO authenticated;
 
 REVOKE ALL ON TABLE public.contractor_profiles
   FROM PUBLIC, anon, authenticated;

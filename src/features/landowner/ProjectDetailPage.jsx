@@ -44,9 +44,11 @@ export function ProjectDetailPage() {
       showNotification('تم نشر المشروع بنجاح.', 'success');
     } catch (err) {
       setPublishError(
-        err?.code === '23514'
-          ? 'لا يمكن نشر المشروع. تأكد أن المشروع مسودة وأن به حزمة عمل واحدة على الأقل.'
-          : parseSupabaseError(err)
+        err?.code === 'PGRST202'
+          ? 'تعذر نشر المشروع لأن خاصية النشر غير متاحة في قاعدة البيانات المنشورة حاليًا.'
+          : err?.code === '23514'
+            ? 'لا يمكن نشر المشروع. تأكد أن المشروع مسودة وأن به حزمة عمل واحدة على الأقل.'
+            : parseSupabaseError(err)
       );
     } finally {
       setPublishing(false);
@@ -65,9 +67,11 @@ export function ProjectDetailPage() {
       showNotification('تم إلغاء المشروع وحزم العمل غير المسندة.', 'success');
     } catch (err) {
       setCancelError(
-        err?.code === '23514'
-          ? 'لا يمكن إلغاء المشروع بعد إسناد أي حزمة أو بدء التنفيذ.'
-          : parseSupabaseError(err)
+        err?.code === 'PGRST202'
+          ? 'تعذر إلغاء المشروع لأن خاصية الإلغاء غير متاحة في قاعدة البيانات المنشورة حاليًا.'
+          : err?.code === '23514'
+            ? 'لا يمكن إلغاء المشروع بعد إسناد أي حزمة أو بدء التنفيذ.'
+            : parseSupabaseError(err)
       );
     } finally {
       setCancelling(false);

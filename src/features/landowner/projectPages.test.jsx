@@ -228,6 +228,18 @@ describe('landowner project pages', () => {
     expect(showNotification).not.toHaveBeenCalled();
   });
 
+  it('shows a migration blocker instead of a generic error when cancellation RPC is missing', async () => {
+    projectService.cancelProject.mockRejectedValue({ code: 'PGRST202', message: 'Could not find the cancel_project function' });
+    renderDetails();
+
+    fireEvent.click(await screen.findByText('إلغاء المشروع'));
+    fireEvent.click(screen.getByText('تأكيد الإلغاء'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('خاصية الإلغاء غير متاحة');
+    expect(screen.getByText('مسودة')).toBeInTheDocument();
+    expect(showNotification).not.toHaveBeenCalled();
+  });
+
   it('shows the edit link without the publish button for an open project', async () => {
     projectService.getProjectById.mockResolvedValue({ ...draft, status: 'open_for_proposals' });
     renderDetails();

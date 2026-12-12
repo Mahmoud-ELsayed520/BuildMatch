@@ -99,8 +99,8 @@ describe('ExecutionDashboard', () => {
     renderDashboard();
 
     expect(await screen.findByText(/مرحلة التسليم/)).toBeTruthy();
-    expect(screen.queryByText('Approve milestone')).toBeNull();
-    expect(screen.queryByText('Approve completion')).toBeNull();
+    expect(screen.queryByText('اعتماد المرحلة')).toBeNull();
+    expect(screen.queryByText('اعتماد الاكتمال')).toBeNull();
   });
 
   it('shows completion eligibility and requires confirmation', async () => {
@@ -115,7 +115,7 @@ describe('ExecutionDashboard', () => {
     renderDashboard();
 
     expect(await screen.findByText(/لم تعتمد بعد/)).toBeTruthy();
-    const disabledButton = screen.getByText('Approve completion').closest('button');
+    const disabledButton = screen.getByText('اعتماد الاكتمال').closest('button');
     expect(disabledButton.disabled).toBe(true);
     fireEvent.click(disabledButton);
     expect(executionService.approveCompletion).not.toHaveBeenCalled();
@@ -137,16 +137,18 @@ describe('ExecutionDashboard', () => {
     executionService.approveCompletion.mockResolvedValue({ success: true });
     renderDashboard();
 
-    const completeButton = await screen.findByText('Approve completion');
+    const completeButton = (await screen.findAllByText('اعتماد الاكتمال'))[0];
     fireEvent.click(completeButton);
     expect(await screen.findByText('اعتماد اكتمال الحزمة نهائيًا')).toBeTruthy();
     fireEvent.click(screen.getByText('إلغاء'));
     expect(screen.queryByText('اعتماد اكتمال الحزمة نهائيًا')).toBeNull();
     expect(executionService.approveCompletion).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText('Approve completion'));
-    fireEvent.click(await screen.findByText('اعتماد الاكتمال'));
-    fireEvent.click(screen.getByText('اعتماد الاكتمال'));
+    const reopenButton = (await screen.findAllByText('اعتماد الاكتمال'))[0];
+    fireEvent.click(reopenButton);
+    const modalConfirm = (await screen.findAllByText('اعتماد الاكتمال')).at(-1);
+    fireEvent.click(modalConfirm);
+    fireEvent.click(modalConfirm);
 
     await waitFor(() => expect(executionService.approveCompletion).toHaveBeenCalledTimes(1));
   });
@@ -165,8 +167,8 @@ describe('ExecutionDashboard', () => {
     });
     renderDashboard();
 
-    fireEvent.click(await screen.findByText('Approve completion'));
-    fireEvent.click(await screen.findByText('اعتماد الاكتمال'));
+    fireEvent.click((await screen.findAllByText('اعتماد الاكتمال'))[0]);
+    fireEvent.click((await screen.findAllByText('اعتماد الاكتمال')).at(-1));
     expect(await screen.findByRole('alert')).toBeTruthy();
   });
 
@@ -199,15 +201,15 @@ describe('ExecutionDashboard', () => {
     });
     renderDashboard();
 
-    fireEvent.change(await screen.findByLabelText('Progress notes'), { target: { value: 'تم إنجاز العمل المؤقت.' } });
-    fireEvent.change(screen.getByLabelText('Completion percentage'), { target: { value: '40' } });
-    const fileInput = screen.getByLabelText('Progress photo (optional)');
+    fireEvent.change(await screen.findByLabelText('ملاحظات التقدم'), { target: { value: 'تم إنجاز العمل المؤقت.' } });
+    fireEvent.change(screen.getByLabelText('نسبة الاكتمال'), { target: { value: '40' } });
+    const fileInput = screen.getByLabelText('صورة التقدم (اختياري)');
     const photo = new File(['photo'], 'site.jpg', { type: 'image/jpeg' });
     Object.defineProperty(fileInput, 'files', { configurable: true, value: [photo] });
     fireEvent.change(fileInput, {
       target: { files: [photo] },
     });
-    fireEvent.click(screen.getByText('Submit progress'));
+    fireEvent.click(screen.getByText('إرسال التقدم'));
 
     await waitFor(() => expect(storageService.uploadFile).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(executionService.submitProgressUpdate).toHaveBeenCalledTimes(1));

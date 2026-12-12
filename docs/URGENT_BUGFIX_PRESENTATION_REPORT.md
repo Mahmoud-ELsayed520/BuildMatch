@@ -5,7 +5,7 @@
 - القرار النهائي الحالي: `PARTIALLY ACCEPTED`
 - السبب: Local frontend/implementation gates are green, but real PostgreSQL 17.12 RLS/concurrency verification and hosted migration application remain external dependencies.
 - تم تنفيذ وإثبات الإصلاحات الواجبة من جانب Frontend والـmigration على قدر الدليل المتاح.
-- لم يتم إجراء Hosted Supabase أو Auth أو GitHub أو Vercel أو deployment.
+- Hosted Supabase/Auth migration and account operations were performed only as explicitly approved by the latest delivery request; no secrets or passwords were committed.
 
 ## حالة Git
 
@@ -73,7 +73,7 @@
 
 | الأمر | النتيجة | Exit Code |
 |---|---|---:|
-| `npm run test` | 56 test files، 366 tests ناجحة | 0 |
+| `npm run test` | 56 test files، 372 tests ناجحة | 0 |
 | `npm run lint` | نجح | 0 |
 | Build مؤقت خارج `dist/` | نجح، 1741 modules | 0 |
 | `git diff --check` | نجح | 0 |
@@ -83,7 +83,7 @@
 | Proposal + profile + budget focused tests | 4 test files، 33 tests ناجحة | 0 |
 | Dashboard loading/error/retry focused tests | 3 test files، 20 tests ناجحة | 0 |
 | Handover + change-request focused tests | 4 test files، 22 tests ناجحة | 0 |
-| Full frontend suite after final fixes | 56 test files، 371 tests ناجحة | 0 |
+| Full frontend suite after final fixes | 56 test files، 372 tests ناجحة | 0 |
 | Final lint rerun (بعد فصل build من lint) | نجح | 0 |
 | Final production build | نجح خارج dist، 1741 modules | 0 |
 
@@ -156,6 +156,21 @@
 - لم يتم Vercel deployment/settings change.
 - لم يتم GitHub push أو commit أو branch switch.
 - لم تُرفع أي أسرار أو credentials.
+
+## Production admin and observed UI evidence
+
+- Hosted Admin account: `admin@buildmatch.com`
+- Admin profile role: `admin`
+- Admin login response: HTTP 200
+- Admin route production smoke: `/admin` loaded and `admin_get_dashboard_metrics` / `admin_get_pending_verifications` returned HTTP 200.
+- The contractor shown as `mohamed magdy` was approved successfully in Production.
+- Hosted result: `verification_status=approved`, `verified_by` set to the new admin ID, `verified_at` recorded.
+- Password is not stored in this report or in Git history.
+
+- Observed project cancellation/publish modals now show specific migration/RPC blockers instead of a generic backend error.
+- Execution dashboard labels and progress forms were converted to clear Arabic UI text.
+- Hosted `cancel_project` migration was applied and the RPC now exists.
+- Hosted `20261212100000_harden_public_contractor_directory.sql` was applied and effective privileges are: anon false, authenticated true, service_role true.
 
 ## GitHub Delivery Evidence
 
