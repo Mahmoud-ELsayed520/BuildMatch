@@ -46,4 +46,21 @@ describe('Sidebar landowner navigation', () => {
     renderSidebar('/landowner/projects/abc/edit');
     expect(screen.getByText('مشاريعي').closest('a').getAttribute('aria-current')).toBeNull();
   });
+
+  it('offers the contractor directory to landowners', () => {
+    renderSidebar('/landowner');
+    expect(screen.getByRole('link', { name: 'دليل المقاولين' })).toHaveAttribute('href', '/contractors');
+  });
+});
+
+describe('Sidebar admin navigation', () => {
+  beforeEach(() => {
+    useAuth.mockReturnValue({ isLandowner: false, isContractor: false, isAdmin: true });
+  });
+
+  it('offers and activates the reports queue for administrators', () => {
+    renderSidebar('/admin/reports');
+    expect(screen.getByRole('link', { name: 'بلاغات المستخدمين' })).toHaveAttribute('href', '/admin/reports');
+    expect(activeLinkText()).toEqual(['بلاغات المستخدمين']);
+  });
 });

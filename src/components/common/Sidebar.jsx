@@ -10,7 +10,12 @@ import {
   Hammer,
   ShieldCheck,
   LayoutDashboard,
-  UserCheck
+  UserCheck,
+  Users,
+  FolderKanban as ProjectsIcon,
+  ScrollText,
+  Building2,
+  Flag,
 } from 'lucide-react';
 
 export function Sidebar() {
@@ -19,12 +24,12 @@ export function Sidebar() {
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
       isActive
-        ? 'bg-brand-50 text-brand-700 font-semibold'
+        ? 'bg-foundation-active-tint text-foundation-primary font-semibold'
         : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
     }`;
 
   return (
-    <aside className="w-64 bg-white border-r border-gray-200 min-h-[calc(100vh-4rem)] p-4 flex flex-col justify-between">
+    <aside dir="rtl" className="w-64 bg-foundation-surface border-l border-foundation-border min-h-[calc(100vh-4rem)] p-4 flex flex-col justify-between">
       <div className="space-y-6">
         {/* Landowner Navigation */}
         {isLandowner && (
@@ -44,6 +49,10 @@ export function Sidebar() {
               <NavLink to={ROUTES.LANDOWNER_CREATE_PROJECT} className={navItemClass}>
                 <PlusCircle className="w-5 h-5 text-emerald-600" />
                 <span>نشر مشروع جديد</span>
+              </NavLink>
+              <NavLink to={ROUTES.CONTRACTOR_DIRECTORY} className={navItemClass}>
+                <Building2 className="w-5 h-5 text-foundation-primary" />
+                <span>دليل المقاولين</span>
               </NavLink>
               <NavLink to={ROUTES.EXECUTION_DASHBOARD} className={navItemClass}>
                 <Hammer className="w-5 h-5 text-amber-600" />
@@ -98,6 +107,22 @@ export function Sidebar() {
               <NavLink to={ROUTES.ADMIN_VERIFICATIONS} className={navItemClass}>
                 <UserCheck className="w-5 h-5 text-purple-600" />
                 <span>طلبات توثيق المقاولين</span>
+              </NavLink>
+              <NavLink to={ROUTES.ADMIN_USERS} className={navItemClass}>
+                <Users className="w-5 h-5 text-purple-600" />
+                <span>إدارة المستخدمين</span>
+              </NavLink>
+              <NavLink to={ROUTES.ADMIN_PROJECTS} className={navItemClass}>
+                <ProjectsIcon className="w-5 h-5 text-purple-600" />
+                <span>مشاريع المنصة</span>
+              </NavLink>
+              <NavLink to={ROUTES.ADMIN_REPORTS} className={navItemClass}>
+                <Flag className="w-5 h-5 text-purple-600" />
+                <span>بلاغات المستخدمين</span>
+              </NavLink>
+              <NavLink to={ROUTES.ADMIN_AUDIT_LOGS} className={navItemClass}>
+                <ScrollText className="w-5 h-5 text-purple-600" />
+                <span>سجل التدقيق</span>
               </NavLink>
             </nav>
           </div>

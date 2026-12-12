@@ -19,17 +19,23 @@ export function Navbar() {
           : ROUTES.HOME;
 
   const handleLogout = async () => {
-    await logout();
-    navigate(ROUTES.LOGIN);
+    try {
+      await logout();
+    } catch {
+      // Auth state is cleared by AuthContext even if the provider request fails.
+      // The route should still fail closed to login.
+    } finally {
+      navigate(ROUTES.LOGIN, { replace: true });
+    }
   };
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-40">
+    <nav dir="rtl" className="bg-foundation-surface border-b border-foundation-border sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
           <div className="flex items-center gap-3">
-            <Link to={logoDestination} className="flex items-center gap-2 font-bold text-xl text-brand-700">
-              <Building2 className="w-7 h-7 text-brand-600" />
+            <Link to={logoDestination} className="flex items-center gap-2 font-bold text-xl text-foundation-primary">
+              <Building2 className="w-7 h-7 text-foundation-primary" />
               <span>BuildMatch</span>
             </Link>
             <span className="hidden md:inline text-xs text-gray-400 font-medium border-l border-gray-200 pl-3">
@@ -50,17 +56,22 @@ export function Navbar() {
                 </div>
 
                 {isLandowner && (
-                  <Link to={ROUTES.LANDOWNER_DASHBOARD} className="text-sm text-gray-600 hover:text-brand-600 font-medium">
+                  <>
+                    <Link to={ROUTES.CONTRACTOR_DIRECTORY} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
+                      دليل المقاولين
+                    </Link>
+                    <Link to={ROUTES.LANDOWNER_DASHBOARD} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
                     لوحة المالك
-                  </Link>
+                    </Link>
+                  </>
                 )}
                 {isContractor && (
-                  <Link to={ROUTES.CONTRACTOR_DASHBOARD} className="text-sm text-gray-600 hover:text-brand-600 font-medium">
+                  <Link to={ROUTES.CONTRACTOR_DASHBOARD} className="text-sm text-foundation-secondary hover:text-foundation-primary font-medium">
                     لوحة المقاول
                   </Link>
                 )}
                 {isAdmin && (
-                  <Link to={ROUTES.ADMIN_DASHBOARD} className="text-sm text-purple-700 hover:text-purple-900 font-medium flex items-center gap-1">
+                  <Link to={ROUTES.ADMIN_DASHBOARD} className="text-sm text-foundation-primary hover:brightness-90 font-medium flex items-center gap-1">
                     <ShieldCheck className="w-4 h-4" />
                     لوحة الإدارة
                   </Link>

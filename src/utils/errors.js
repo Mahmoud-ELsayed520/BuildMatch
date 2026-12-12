@@ -16,9 +16,15 @@ export function parseSupabaseError(error) {
   if (['invalid_credentials', 'invalid_login_credentials'].includes(code)) return messages.credentials;
   if (code === 'email_not_confirmed') return messages.confirmation;
   if (code === '42501') return 'ليس لديك الصلاحيات الكافية لتنفيذ هذا الإجراء وفقاً لسياسات الأمان.';
+  if (code === 'cleanup_failed') return 'فشل إرسال التقدم وفشل تنظيف ملف الدليل المرفوع. تواصل مع الدعم قبل إعادة المحاولة.';
   if (code === '23503') return 'تعذر حفظ البيانات لأن السجل المرتبط غير موجود أو لم يعد متاحاً.';
   if (code === '23502') return 'يرجى استكمال الحقول المطلوبة ثم المحاولة مرة أخرى.';
   if (code === '23514') return 'البيانات المدخلة لا تطابق الشروط المحددة.';
+  if (code === 'bm001') return 'لا يمكن اعتماد طلب التغيير بعد اكتمال حزمة العمل.';
+  if (code === 'bm003') return 'العنصر الذي تحاول الإبلاغ عنه غير متاح أو لا تملك صلاحية الإبلاغ عنه.';
+  if (code === 'bm004') return 'يرجى كتابة سبب البلاغ.';
+  if (code === 'bm005') return 'لا يمكن تعديل قرار البلاغ بعد إتمامه أو تكرار الانتقال إلى الحالة نفسها.';
+  if (code === 'bm006') return 'لديك بالفعل بلاغ قيد المراجعة عن هذا العنصر. يمكنك إرسال بلاغ جديد بعد إغلاق البلاغ السابق.';
   if (code === '23505' || ['user_already_exists', 'email_exists'].includes(code)) {
     return 'تعذر إنشاء الحساب بهذه البيانات. جرّب تسجيل الدخول أو استعادة كلمة المرور.';
   }

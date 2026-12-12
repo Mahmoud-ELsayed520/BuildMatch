@@ -1,5 +1,7 @@
 # RLS and grant security matrix
 
+> Phase 1B/2/3/4 remediation status (2026-12-11): the migration chain contains 22 migrations. Migrations 901/902 add completion revalidation, evidence existence, uploader cleanup protection, owner-only Change Request decisions, and self-approval prevention. Both clean cycles ran on isolated PostgreSQL 17.12 and passed 53 database security assertions per cycle.
+
 This describes the local schema after `20261127130000_close_security_gaps.sql`. PostgreSQL 17.12 verified two clean migrations and runtime authorization assertions; the latest run passed 38/38 database assertions. Supabase Remote remains at migration `20261117000002`; its older state is not represented by this hardened matrix. RLS has not been disabled.
 
 ## Role and operation matrix
@@ -47,6 +49,8 @@ Legitimate authenticated workflow RPCs include contractor selection, package pub
 | `project-files` | Private; 26,214,400 bytes; PDF/JPEG/PNG/WEBP/DWG MIME allowlist | Owner, assigned contractor, admin, or explicitly public file | Owner/admin, project path | Owner/admin |
 | `verification-docs` | Private; 10,485,760 bytes; PDF/JPEG/PNG | Owner contractor/admin | Owner/admin under `{contractor_id}/...` | Owner/admin under policy |
 | `progress-photos` | Private; 15,728,640 bytes; JPEG/PNG/WEBP | Package owner, assigned contractor/admin | Assigned contractor/admin under `{package_id}/{milestone_id}/...` | No client delete policy |
+
+The current forward migration `20261211060000_harden_execution_and_storage_paths.sql` requires verification-document objects to use the exact `contractor_uuid/filename` shape and requires handover/completion RPC state checks. It passed PostgreSQL 17.12 migration execution and RLS/Storage-policy assertions in both clean cycles.
 
 The app storage helper caps signed URLs at 3,600 seconds; callers use 300 seconds. Database tests verify bucket privacy/size, project-file visibility, KYC isolation, assigned progress-photo upload, owner read, and stranger denial. The progress update table rejects nonmatching package/milestone photo paths. No mandatory photo count was introduced.
 

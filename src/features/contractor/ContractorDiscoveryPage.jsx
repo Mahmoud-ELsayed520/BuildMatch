@@ -34,6 +34,7 @@ export function ContractorDiscoveryPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [contextError, setContextError] = useState('');
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [myProfile, setMyProfile] = useState(null);
   const [biddedPackageIds, setBiddedPackageIds] = useState(() => new Set());
@@ -54,17 +55,26 @@ export function ContractorDiscoveryPage() {
 
     // Contractor-only context (verification + existing bids). Failing here must not hide the list.
     if (isContractor && user) {
+      setContextError('');
       const [profileResult, proposalsResult] = await Promise.allSettled([
         contractorService.getMyProfile(user.id),
         proposalService.getMyProposals(),
       ]);
       if (profileResult.status === 'fulfilled') setMyProfile(profileResult.value);
+      if (profileResult.status === 'rejected') {
+        setContextError('تعذر التحقق من حالة التوثيق لهذا الحساب.');
+      }
       if (proposalsResult.status === 'fulfilled') {
         setBiddedPackageIds(new Set(
           (proposalsResult.value || [])
             .filter((proposal) => ACTIVE_PROPOSAL_STATUSES.includes(proposal.status))
             .map((proposal) => proposal.package_id)
         ));
+      }
+      if (proposalsResult.status === 'rejected') {
+        setContextError((current) => current
+          ? `${current} وتعذر تحميل العروض السابقة.`
+          : 'تعذر تحميل العروض السابقة؛ لا نعرض حالة التقديم كحالة مؤكدة.');
       }
     }
     setLoading(false);
@@ -84,6 +94,7 @@ export function ContractorDiscoveryPage() {
 
   const getApplyState = (item) => {
     if (!isContractor) return 'hidden';
+    if (contextError) return 'context-unavailable';
     if (biddedPackageIds.has(item.id)) return 'already';
     return isVerified ? 'ready' : 'unverified';
   };
@@ -99,6 +110,13 @@ export function ContractorDiscoveryPage() {
         title="تصفح المشاريع المفتوحة"
         description="استعرض حزم العمل المتاحة في المشاريع السكنية وقدّم عروض الأسعار."
       />
+
+      {contextError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <span>{contextError}</span>
+          <Button size="sm" variant="outline" onClick={loadData}>إعادة المحاولة</Button>
+        </div>
+      )}
 
       {isContractor && myProfile && !isVerified && (
         <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -249,7 +267,6 @@ export function ContractorDiscoveryPage() {
         onApply={handleApply}
       />
 
-      {/* Existing proposal form; BM-017 will extend it with BOQ items. */}
       <ProposalBuilderModal
         isOpen={Boolean(applyingToId)}
         onClose={() => setApplyingToId(null)}

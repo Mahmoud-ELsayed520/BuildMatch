@@ -1,12 +1,91 @@
 import { supabase } from '../supabase/client';
 import { BUCKETS, storageService } from '../storage/storageService';
-import { contractorProfileSchema } from '../../features/contractor/contractorProfileSchema';
+import { contractorProfileSchema, SPECIALIZATION_OPTIONS } from '../../features/contractor/contractorProfileSchema';
 
 export const VERIFICATION_DOCUMENT_TYPES = ['commercial_register', 'tax_card', 'syndicate_id', 'id_card', 'insurance_certificate', 'other'];
 
+async function requireLandownerDirectoryAccess() {
+  const { data: { user } = {}, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!user) throw Object.assign(new Error('Authentication required'), { code: 'AUTH_REQUIRED' });
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', user.id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (profile?.role !== 'landowner') {
+    throw Object.assign(new Error('Landowner access required'), { code: '42501' });
+  }
+}
+
+function assertPageOptions(page, pageSize) {
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    throw new Error('Invalid directory pagination options.');
+  }
+}
+
 export const contractorService = {
+  async getDirectoryContractors({ search = '', city = '', specialization = '', page = 1, pageSize = 20 } = {}) {
+    await requireLandownerDirectoryAccess();
+    assertPageOptions(page, pageSize);
+
+    let query = supabase
+      .from('contractor_public_directory')
+      .select('id, business_name, bio, specializations, years_of_experience, portfolio_items, city, avatar_url', { count: 'exact' })
+      .order('business_name', { ascending: true });
+
+    if (search.trim()) query = query.ilike('business_name', `%${search.trim()}%`);
+    if (city.trim()) query = query.ilike('city', `%${city.trim()}%`);
+    if (specialization && SPECIALIZATION_OPTIONS.some(([value]) => value === specialization)) {
+      query = query.contains('specializations', [specialization]);
+    }
+
+    const from = (page - 1) * pageSize;
+    const { data, count, error } = await query.range(from, from + pageSize - 1);
+    if (error) throw error;
+    return { contractors: data || [], total: count || 0, page, pageSize };
+  },
+
+  async getPublicProfile(contractorId) {
+    await requireLandownerDirectoryAccess();
+    if (typeof contractorId !== 'string' || contractorId.trim() === '') {
+      throw new Error('A contractor ID is required.');
+    }
+    const { data, error } = await supabase.rpc('get_public_contractor_profile', {
+      p_contractor_id: contractorId,
+    });
+    if (error) throw error;
+    return data;
+  },
+
+  async getPublicReviews(contractorId) {
+    await requireLandownerDirectoryAccess();
+    if (typeof contractorId !== 'string' || contractorId.trim() === '') {
+      throw new Error('A contractor ID is required.');
+    }
+
+    const { data, error } = await supabase
+      .from('reviews')
+      .select('id, reviewer_id, contractor_id, rating_overall, rating_quality, rating_punctuality, rating_communication, comment, created_at')
+      .eq('contractor_id', contractorId)
+      .eq('status', 'published')
+      .order('created_at', { ascending: false });
+
+    if (error) throw error;
+    return data;
+  },
+
   async getMyProfile(userId) {
-    const { data, error } = await supabase.from('contractor_profiles').select('*').eq('id', userId).maybeSingle();
+    const { data: { user } = {}, error: authError } = await supabase.auth.getUser();
+    if (authError) throw authError;
+    if (!user) throw Object.assign(new Error('Authentication required'), { code: 'AUTH_REQUIRED' });
+    if (user.id !== userId) {
+      throw Object.assign(new Error('Cannot read another contractor profile'), { code: '42501' });
+    }
+
+    const { data, error } = await supabase.rpc('get_my_contractor_profile');
     if (error) throw error;
     return data;
   },
@@ -24,7 +103,7 @@ export const contractorService = {
       .from('contractor_profiles')
       .update(editableFields)
       .eq('id', user.id)
-      .select()
+      .select('id, business_name, bio, specializations, years_of_experience, portfolio_items')
       .single();
 
     if (error) throw error;

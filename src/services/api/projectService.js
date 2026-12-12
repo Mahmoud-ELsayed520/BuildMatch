@@ -75,4 +75,15 @@ export const projectService = {
     if (error) throw error;
     return data;
   },
+
+  async cancelProject(projectId) {
+    const { data, error } = await supabase.rpc('cancel_project', {
+      p_project_id: projectId,
+    });
+    if (error) throw error;
+    if (!data || data.status !== 'cancelled') {
+      throw new Error('Project cancellation did not return the cancelled state.');
+    }
+    return data;
+  },
 };

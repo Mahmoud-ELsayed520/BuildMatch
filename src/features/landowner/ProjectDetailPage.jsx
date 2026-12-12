@@ -24,6 +24,9 @@ export function ProjectDetailPage() {
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState('');
   const [confirmingPublish, setConfirmingPublish] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const [confirmingCancellation, setConfirmingCancellation] = useState(false);
 
   const closePublishConfirmation = () => {
     if (!publishing) setConfirmingPublish(false);
@@ -47,6 +50,27 @@ export function ProjectDetailPage() {
       );
     } finally {
       setPublishing(false);
+    }
+  };
+
+  const cancelProject = async () => {
+    if (cancelling) return;
+    setCancelling(true);
+    setCancelError('');
+
+    try {
+      const cancelled = await projectService.cancelProject(project.id);
+      setProject((current) => ({ ...current, status: cancelled.status }));
+      setConfirmingCancellation(false);
+      showNotification('تم إلغاء المشروع وحزم العمل غير المسندة.', 'success');
+    } catch (err) {
+      setCancelError(
+        err?.code === '23514'
+          ? 'لا يمكن إلغاء المشروع بعد إسناد أي حزمة أو بدء التنفيذ.'
+          : parseSupabaseError(err)
+      );
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -86,7 +110,7 @@ export function ProjectDetailPage() {
         title={project.title}
         description={`الموقع: ${project.city} ${project.district ? '• ' + project.district : ''}`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Badge variant="brand">{projectStatusLabels[project.status] || project.status}</Badge>
             {editableProjectStatuses.includes(project.status) && (
               <Link
@@ -108,6 +132,23 @@ export function ProjectDetailPage() {
                 نشر المشروع وتلقي العروض
               </Button>
             )}
+            {['draft', 'open_for_proposals', 'under_review'].includes(project.status)
+              && !(project.project_packages || []).some((pkg) => (
+                pkg.assigned_contractor_id
+                || pkg.assigned_proposal_id
+                || ['assigned', 'in_progress', 'pending_handover', 'completed', 'closed'].includes(pkg.status)
+              )) && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setCancelError('');
+                    setConfirmingCancellation(true);
+                  }}
+                >
+                  إلغاء المشروع
+                </Button>
+              )}
           </div>
         }
       />
@@ -121,6 +162,18 @@ export function ProjectDetailPage() {
           error={publishError}
           onConfirm={publishProject}
           onCancel={closePublishConfirmation}
+        />
+      )}
+      {confirmingCancellation && (
+        <ConfirmDialog
+          title="إلغاء المشروع"
+          message="سيُلغى المشروع وحزم العمل غير المسندة، مع الاحتفاظ بالعروض وسجلاتها. لا يمكن التراجع عن هذا الإجراء."
+          confirmLabel="تأكيد الإلغاء"
+          confirmVariant="danger"
+          busy={cancelling}
+          error={cancelError}
+          onConfirm={cancelProject}
+          onCancel={() => { if (!cancelling) setConfirmingCancellation(false); }}
         />
       )}
 
@@ -158,7 +211,7 @@ export function ProjectDetailPage() {
         </CardContent>
       </Card>
 
-      <WorkPackages projectId={project.id} />
+      <WorkPackages projectId={project.id} projectStatus={project.status} />
     </div>
   );
 }

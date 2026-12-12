@@ -144,10 +144,10 @@ BuildMatch defines its functional requirements following IEEE 830-1998 standards
 ### FR-PROJ-005: Project Modification & Cancellation
 - **Description:** The system shall permit landowners to edit project descriptions, budgets, and package scopes prior to contractor selection, or cancel a project if no active execution contracts exist.
 - **Primary Actor:** Landowner
-- **Preconditions:** User owns the project; package has no assigned contractor.
-- **Expected Outcome:** Project details updated or status changed to `cancelled`.
+- **Preconditions:** User owns the project; project is `draft`, `open_for_proposals`, or `under_review`; no package is assigned or in execution.
+- **Expected Outcome:** Project and its unassigned packages transition atomically to `cancelled`; proposal records are retained.
 - **Priority:** Medium (P2)
-- **Implementation Status:** Implemented & Verified (`projects_update_policy` enforces ownership; database status check constraints).
+- **Implementation Status:** Implemented through the authenticated `cancel_project` RPC, which enforces ownership, lifecycle, assignment, package-state, and audit-log rules.
 
 ---
 
@@ -168,6 +168,14 @@ BuildMatch defines its functional requirements following IEEE 830-1998 standards
 - **Expected Outcome:** Complete scope displayed; secure signed URLs generated for public architectural files from `project-files` bucket.
 - **Priority:** High (P1)
 - **Implementation Status:** Implemented & Verified (Storage policy `project_files_storage_select` condition 3 allows access to public files of open projects).
+
+### FR-DISC-003: Authenticated Contractor Directory
+- **Description:** The system shall allow authenticated landowners to browse and view approved contractor profiles and published reviews. Contractor verification details and private profile fields shall not be available through directory queries.
+- **Primary Actor:** Landowner
+- **Preconditions:** User is authenticated and has the `landowner` role; contractor profile is approved.
+- **Expected Outcome:** Paginated directory and sanitized profile details are displayed. Published reviews can be reported; a user cannot report their own review.
+- **Priority:** Medium (P2)
+- **Implementation Status:** Implemented through the role-checked contractor directory service, sanitized public profile RPC, safe directory view projection, and published-review query. Direct table grants exclude private verification fields.
 
 ---
 
@@ -270,10 +278,10 @@ BuildMatch defines its functional requirements following IEEE 830-1998 standards
 - **Implementation Status:** Implemented & Verified (Schema and RLS in migrations 01 & 02; service in `executionService.js`).
 
 ### FR-EXEC-005: Change Request Decision Engine
-- **Description:** The system shall execute change request decisions through the transactional RPC `decide_change_request`. The counterpart party must approve or reject the request. If approved, the package cost and timeline adjustments are formally recognized and logged in audit trails.
-- **Primary Actor:** Landowner (if contractor requested) or Contractor (if owner requested)
-- **Preconditions:** Caller is the counterpart party or admin; request is `submitted`.
-- **Expected Outcome:** Status transitions to `approved` or `rejected`, decision notes and timestamp recorded, audit log created.
+- **Description:** The system shall execute change request decisions through the transactional RPC `decide_change_request`. The project landowner may approve or reject a submitted request. Approval formally recognizes package cost and timeline adjustments only before package completion; approval after completion is denied. A pending request may still be rejected after completion.
+- **Primary Actor:** Project Landowner
+- **Preconditions:** Caller owns the project and the request is `submitted`.
+- **Expected Outcome:** Status transitions to `approved` or `rejected`, decision notes and timestamp recorded, audit log and requester notification created. Approval updates package terms only when the package is not completed.
 - **Priority:** High (P1)
 - **Implementation Status:** Implemented & Verified (`decide_change_request` RPC in migration 03; tested in database test suite).
 
@@ -311,7 +319,7 @@ BuildMatch defines its functional requirements following IEEE 830-1998 standards
 - **Preconditions:** User is authenticated.
 - **Expected Outcome:** Report logged in `public.reports` with status `pending`; admin can update status to `investigating`, `resolved`, or `dismissed`.
 - **Priority:** Medium (P2)
-- **Implementation Status:** Implemented & Verified (Table `reports` with RLS policies in migrations 01 & 02).
+- **Implementation Status:** Implemented for project, contractor, proposal, and published-review reports. A database trigger validates authenticated reporter identity, non-blank reason, and target accessibility; the admin queue supports filtering, pagination, status changes, and notes. User reports remain without a frontend entry point.
 
 ### FR-ADMIN-003: Immutable Security & Business Audit Logging
 - **Description:** The system shall record immutable audit logs for security and business-critical operations. In migration `20261116000003_functions_and_rpc.sql`, transactional audit logging is implemented in three key stored procedures:

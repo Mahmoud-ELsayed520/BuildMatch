@@ -34,10 +34,10 @@ const draftPackage = {
 
 const openPackage = { ...draftPackage, id: 'p2', title: 'أعمال الكهرباء', status: 'open', proposals: [{ count: 2 }] };
 
-const renderPackages = () =>
+const renderPackages = (projectStatus = 'draft') =>
   render(
     <MemoryRouter>
-      <WorkPackages projectId="1" />
+      <WorkPackages projectId="1" projectStatus={projectStatus} />
     </MemoryRouter>
   );
 
@@ -60,6 +60,14 @@ describe('WorkPackages', () => {
     expect(screen.getAllByText('تعديل')).toHaveLength(1);
     expect(screen.getAllByText('نشر الحزمة')).toHaveLength(1);
     expect(screen.getByText('مقارنة العروض (2)')).toBeTruthy();
+  });
+
+  it('does not offer package edits or additions after project publication', async () => {
+    renderPackages('open_for_proposals');
+    expect(await screen.findByText('أعمال الأساسات')).toBeTruthy();
+    expect(screen.queryByText('تعديل')).toBeNull();
+    expect(screen.queryByText('نشر الحزمة')).toBeNull();
+    expect(screen.getByText('إضافة حزمة عمل جديدة').closest('button').disabled).toBe(true);
   });
 
   it('edits a draft package through the service', async () => {

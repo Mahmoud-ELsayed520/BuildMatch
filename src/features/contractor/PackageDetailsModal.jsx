@@ -7,6 +7,7 @@ import { ROUTES } from '../../constants/routes';
 import { formatCurrency } from '../../utils/formatters';
 import { SPECIALIZATION_LABELS } from './contractorProfileSchema';
 import { CONSTRUCTION_TYPE_LABELS } from './packageDiscovery';
+import { ReportButton } from '../../components/common/ReportButton';
 
 function Field({ label, children }) {
   return (
@@ -56,6 +57,14 @@ export function PackageDetailsModal({ item, isOpen, onClose, applyState, onApply
               {CONSTRUCTION_TYPE_LABELS[project.construction_type] || project.construction_type || '—'}
             </Field>
           </div>
+          <div className="mt-3">
+            <ReportButton
+              key={project.id}
+              reportedType="project"
+              reportedId={project.id}
+              label="الإبلاغ عن المشروع"
+            />
+          </div>
         </div>
 
         {applyState === 'unverified' && (
@@ -68,6 +77,11 @@ export function PackageDetailsModal({ item, isOpen, onClose, applyState, onApply
           <div role="status" className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-xs text-brand-700">
             لديك عرض قائم على هذه الحزمة.{' '}
             <Link to={ROUTES.CONTRACTOR_PROPOSALS} className="font-semibold underline">تابعه من صفحة عروضي</Link>
+          </div>
+        )}
+        {applyState === 'context-unavailable' && (
+          <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+            تعذر التحقق من حالة حسابك أو العروض السابقة. حدّث الصفحة أو أعد المحاولة قبل تقديم عرض.
           </div>
         )}
 

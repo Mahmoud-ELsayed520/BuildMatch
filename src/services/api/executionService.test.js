@@ -48,21 +48,90 @@ describe('executionService.submitChangeRequest', () => {
     supabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'landowner-1' } } });
   });
 
-  it('omits server-controlled status and decision metadata', async () => {
+  describe('executionService milestone lifecycle', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('creates milestones through the owner RPC', async () => {
+      const milestone = { id: 'milestone-1', status: 'pending' };
+      supabase.rpc.mockResolvedValue({ data: milestone, error: null });
+
+      await expect(executionService.createMilestone('package-1', {
+        title: 'Foundation',
+        description: 'Complete the foundation work',
+        sequenceOrder: 1,
+        dueDate: '2027-01-01',
+        paymentPercentage: 25,
+        paymentAmount: 50000,
+      })).resolves.toEqual(milestone);
+
+      expect(supabase.rpc).toHaveBeenCalledWith('create_milestone', {
+        p_package_id: 'package-1',
+        p_title: 'Foundation',
+        p_description: 'Complete the foundation work',
+        p_sequence_order: 1,
+        p_due_date: '2027-01-01',
+        p_payment_percentage: 25,
+        p_payment_amount: 50000,
+      });
+    });
+
+    it('submits progress atomically through the database RPC', async () => {
+      supabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'contractor-1' } } });
+      supabase.rpc.mockResolvedValue({ data: { id: 'milestone-1', status: 'submitted_for_review' }, error: null });
+
+      await executionService.submitProgressUpdate('milestone-1', {
+        notes: 'Foundation work completed',
+        percentage: 45,
+        photos: ['package-1/milestone-1/photo.jpg'],
+      });
+
+      expect(supabase.rpc).toHaveBeenCalledWith('submit_milestone_progress', {
+        p_milestone_id: 'milestone-1',
+        p_notes: 'Foundation work completed',
+        p_percentage: 45,
+        p_photos: ['package-1/milestone-1/photo.jpg'],
+      });
+    });
+
+    describe('executionService.decideChangeRequest', () => {
+      beforeEach(() => { vi.clearAllMocks(); });
+
+      it('preserves the decision RPC contract and returns its result', async () => {
+        const result = { success: true, status: 'rejected' };
+        supabase.rpc.mockResolvedValue({ data: result, error: null });
+
+        await expect(executionService.decideChangeRequest('change-1', 'rejected', 'Not agreed')).resolves.toEqual(result);
+        expect(supabase.rpc).toHaveBeenCalledWith('decide_change_request', {
+          p_request_id: 'change-1',
+          p_decision: 'rejected',
+          p_notes: 'Not agreed',
+        });
+      });
+
+      it('propagates the completed-package SQLSTATE unchanged', async () => {
+        const error = { code: 'BM001', message: 'internal database detail' };
+        supabase.rpc.mockResolvedValue({ data: null, error });
+
+        await expect(executionService.decideChangeRequest('change-1', 'approved')).rejects.toBe(error);
+      });
+    });
+  });
+
+  it('submits through the audited RPC and omits server-controlled status metadata', async () => {
     const row = { id: 'change-1', status: 'submitted' };
-    const single = vi.fn().mockResolvedValue({ data: row, error: null });
-    const select = vi.fn(() => ({ single }));
-    const insert = vi.fn(() => ({ select }));
-    supabase.from.mockReturnValue({ insert });
+    supabase.rpc.mockResolvedValue({ data: row, error: null });
 
     await expect(executionService.submitChangeRequest('package-1', {
       title: 'Adjustment', reason: 'Site condition', scope_change_description: 'Extra work',
       status: 'approved', decision_by: 'attacker', decided_at: '1900-01-01',
     })).resolves.toEqual(row);
-    expect(supabase.from).toHaveBeenCalledWith('change_requests');
-    expect(insert).toHaveBeenCalledWith({
-      title: 'Adjustment', reason: 'Site condition', scope_change_description: 'Extra work',
-      cost_impact: 0, time_impact_days: 0, package_id: 'package-1', requested_by: 'landowner-1',
+    expect(supabase.rpc).toHaveBeenCalledWith('submit_change_request', {
+      p_package_id: 'package-1',
+      p_title: 'Adjustment',
+      p_reason: 'Site condition',
+      p_scope_change_description: 'Extra work',
+      p_cost_impact: 0,
+      p_time_impact_days: 0,
     });
   });
 });

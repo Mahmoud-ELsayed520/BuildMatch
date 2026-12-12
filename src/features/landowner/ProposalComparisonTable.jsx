@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { formatCurrency } from '../../utils/formatters';
 import { proposalStatusLabels } from './statusLabels';
+import { ReportButton } from '../../components/common/ReportButton';
 
 const dash = (value) => value || '—';
 
@@ -94,6 +95,18 @@ export function ProposalComparisonTable({ proposals, canSelect, onSelect }) {
                 ) : (
                   <span className="text-xs text-slate-600">لا يمكن اختيار هذا العرض</span>
                 )}
+              </td>
+            ))}
+          </tr>
+          <tr className="border-t border-slate-200">
+            <th scope="row" className="p-4 text-xs font-medium text-slate-600">الإبلاغ</th>
+            {proposals.map((proposal) => (
+              <td key={proposal.id} className="border-r border-slate-200 p-4">
+                <ReportButton
+                  reportedType="proposal"
+                  reportedId={proposal.id}
+                  label="الإبلاغ عن العرض"
+                />
               </td>
             ))}
           </tr>

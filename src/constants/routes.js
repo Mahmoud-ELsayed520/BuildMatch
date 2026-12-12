@@ -20,6 +20,8 @@ export const ROUTES = {
   CONTRACTOR_DISCOVERY: '/contractor/discovery',
   CONTRACTOR_PROPOSALS: '/contractor/proposals',
   CONTRACTOR_PROFILE: '/contractor/profile',
+  CONTRACTOR_DIRECTORY: '/contractors',
+  CONTRACTOR_PUBLIC_PROFILE: '/contractors/:contractorId',
 
   // Execution
   EXECUTION_DASHBOARD: '/execution',
@@ -28,5 +30,8 @@ export const ROUTES = {
   // Admin
   ADMIN_DASHBOARD: '/admin',
   ADMIN_VERIFICATIONS: '/admin/verifications',
+  ADMIN_USERS: '/admin/users',
+  ADMIN_PROJECTS: '/admin/projects',
+  ADMIN_AUDIT_LOGS: '/admin/audit-logs',
   ADMIN_REPORTS: '/admin/reports',
 };

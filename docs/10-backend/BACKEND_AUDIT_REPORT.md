@@ -51,7 +51,7 @@ Local-only definer routines added by earlier migrations (`update_milestone_statu
 
 ## Environment and test evidence
 
-PostgreSQL 17.12 was live on `127.0.0.1:5433`, isolated under `C:\Users\PC\AppData\Local\Temp\BuildMatch-PG17-Connection-20261127`; live query returned server_version `17.12` and this exact data directory. The runner was updated to reject any server version other than 17.12. PostgreSQL 18 was discovered on disk but was not used as the runtime. Full evidence and limitations are in [POSTGRESQL_17_LOCAL_VALIDATION.md](POSTGRESQL_17_LOCAL_VALIDATION.md).
+PostgreSQL 17.12 was live on `127.0.0.1:5433`, isolated in a temporary directory outside the repository; live query returned server_version `17.12`. The runner was updated to reject any server version other than 17.12. PostgreSQL 18 was discovered on disk but was not used as the runtime. Full evidence and limitations are in [POSTGRESQL_17_LOCAL_VALIDATION.md](POSTGRESQL_17_LOCAL_VALIDATION.md).
 
 | Check | Result |
 |---|---|

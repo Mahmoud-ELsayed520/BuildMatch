@@ -43,6 +43,7 @@ coverage/
 # Local PostgreSQL
 .pgdata/
 .pgdata_test/
+.pgdata_test17/
 *.log
 
 .pgdata_test_pg17/

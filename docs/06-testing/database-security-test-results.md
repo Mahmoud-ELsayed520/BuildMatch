@@ -90,7 +90,7 @@ The test runner has been audited to prevent test contamination:
 BuildMatch Real PostgreSQL Migration & Security Integration Suite
 ======================================================================
 [PostgreSQL Runner] Detected PostgreSQL Binary Dir: C:\Program Files\PostgreSQL\18\bin
-[PostgreSQL Runner] Test Data Directory: D:\depi\Mahmoud EL Sayed Mohamed\BuildMatch\.pgdata_test
+[PostgreSQL Runner] Test Data Directory: <local test directory omitted>
 [PostgreSQL Runner] Test Port: 5433
 [PostgreSQL Runner] Starting dedicated PostgreSQL instance on port 5433...
 [PostgreSQL Runner] PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35229, 64-bit

@@ -22,6 +22,7 @@ vi.mock('../../services/api/projectService', () => ({
     getProjectById: vi.fn(),
     updateProject: vi.fn(),
     publishProject: vi.fn(),
+    cancelProject: vi.fn(),
   },
 }));
 vi.mock('../../services/api/packageService', () => ({
@@ -199,6 +200,31 @@ describe('landowner project pages', () => {
     fireEvent.click(await screen.findByText('تأكيد النشر'));
     expect(await screen.findByText(/حزمة عمل واحدة على الأقل/)).toBeTruthy();
     expect(screen.getByText('مسودة')).toBeTruthy();
+    expect(showNotification).not.toHaveBeenCalled();
+  });
+
+  it('updates project state only after the cancellation RPC succeeds', async () => {
+    projectService.cancelProject.mockResolvedValue({ id: '1', status: 'cancelled' });
+    renderDetails();
+
+    fireEvent.click(await screen.findByText('إلغاء المشروع'));
+    expect(projectService.cancelProject).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('تأكيد الإلغاء'));
+
+    expect(await screen.findByText('ملغي')).toBeInTheDocument();
+    expect(projectService.cancelProject).toHaveBeenCalledWith('1');
+    expect(showNotification).toHaveBeenCalledWith('تم إلغاء المشروع وحزم العمل غير المسندة.', 'success');
+  });
+
+  it('keeps the existing project state when cancellation is rejected', async () => {
+    projectService.cancelProject.mockRejectedValue({ code: '23514' });
+    renderDetails();
+
+    fireEvent.click(await screen.findByText('إلغاء المشروع'));
+    fireEvent.click(screen.getByText('تأكيد الإلغاء'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('لا يمكن إلغاء المشروع بعد إسناد أي حزمة');
+    expect(screen.getByText('مسودة')).toBeInTheDocument();
     expect(showNotification).not.toHaveBeenCalled();
   });
 

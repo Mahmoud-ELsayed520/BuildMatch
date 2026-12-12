@@ -110,12 +110,12 @@ export function Modal({ isOpen, onClose, title, children, className, closeDisabl
           aria-label={hasTitle ? undefined : 'نافذة حوارية'}
           tabIndex={-1}
           className={cn(
-            'relative w-full max-w-lg transform overflow-hidden rounded-2xl bg-white p-6 text-left shadow-xl transition-all',
+            'relative w-full max-w-lg transform overflow-hidden rounded-xl bg-foundation-surface p-6 text-left shadow-xl transition-all',
             className
           )}
         >
           <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4">
-            <h3 id={titleId} className="text-lg font-semibold text-gray-900">{title}</h3>
+            <h3 id={titleId} className="text-[20px] leading-[32px] font-semibold text-foundation-text">{title}</h3>
             <button
               type="button"
               aria-label="إغلاق النافذة"
