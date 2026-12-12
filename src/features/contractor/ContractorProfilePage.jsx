@@ -111,6 +111,12 @@ export function ContractorProfilePage() {
         </div>
       )}
 
+      {profile.verification_status === 'approved' && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          تم اعتماد التوثيق بنجاح. يمكن حسابك تقديم عروض ومتابعة التقديمات المتاحة.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Verification status */}
         <Card className="md:col-span-1">
@@ -125,9 +131,11 @@ export function ContractorProfilePage() {
               <span className="text-sm text-gray-500">الحالة:</span>
               <Badge variant={verification.variant}>{verification.label}</Badge>
             </div>
-            {profile.verification_status === 'rejected' && profile.verification_notes && (
+            {profile.verification_status === 'rejected' && (
               <p className="rounded-lg bg-red-50 p-2.5 text-xs text-red-700">
-                سبب الرفض: {profile.verification_notes}
+                {profile.verification_notes
+                  ? `سبب الرفض: ${profile.verification_notes}`
+                  : 'تم رفض التوثيق. ارفع مستندات مصححة وأعد إرسالها للمراجعة.'}
               </p>
             )}
             <p className="text-xs text-gray-500 leading-relaxed">

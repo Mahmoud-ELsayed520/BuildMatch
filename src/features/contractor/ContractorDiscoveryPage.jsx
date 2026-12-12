@@ -120,7 +120,15 @@ export function ContractorDiscoveryPage() {
 
       {isContractor && myProfile && !isVerified && (
         <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          حسابك غير موثق بعد؛ يمكنك التصفح، لكن تقديم العروض يتطلب اعتماد التوثيق من إدارة المنصة.
+          {myProfile.verification_status === 'rejected'
+            ? 'تم رفض التوثيق. حدّث مستنداتك من ملفك المهني ثم ارفع مستندات مصححة لإعادة المراجعة.'
+            : 'حسابك بانتظار مراجعة التوثيق. يمكنك التصفح، لكن لن تتمكن من تقديم عروض حتى اعتماد ملفك من إدارة المنصة.'}
+        </div>
+      )}
+
+      {isContractor && myProfile?.verification_status === 'approved' && (
+        <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          تم اعتماد توثيق حسابك. يمكنك الآن تقديم عروض على الحزم المتاحة.
         </div>
       )}
 

@@ -22,6 +22,7 @@ export function VerificationDocumentsCard({ userId, documents, verificationStatu
   const [uploading, setUploading] = useState(false);
   const [openingId, setOpeningId] = useState(null);
   const [error, setError] = useState('');
+  const verificationLocked = verificationStatus === 'approved';
 
   const handleFileChange = async (event) => {
     const input = event.target;
@@ -79,7 +80,14 @@ export function VerificationDocumentsCard({ userId, documents, verificationStatu
               <option key={type} value={type}>{DOCUMENT_TYPE_LABELS[type] || type}</option>
             ))}
           </select>
-          <Button variant="outline" size="sm" loading={uploading} onClick={() => fileInputRef.current?.click()}>
+          <Button
+            variant="outline"
+            size="sm"
+            loading={uploading}
+            disabled={verificationLocked}
+            title={verificationLocked ? 'التوثيق المعتمد لا يحتاج رفع مستندات إضافية.' : undefined}
+            onClick={() => fileInputRef.current?.click()}
+          >
             <Upload className="w-4 h-4 ml-1" />
             رفع مستند جديد
           </Button>
