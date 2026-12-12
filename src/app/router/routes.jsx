@@ -63,6 +63,7 @@ export const routesConfig = [
     children: [
       { path: ROUTES.LOGIN, element: <LoginPage /> },
       { path: ROUTES.REGISTER, element: <RegisterPage /> },
+      { path: ROUTES.SIGNUP, element: <RegisterPage /> },
       { path: ROUTES.FORGOT_PASSWORD, element: <ForgotPasswordPage /> },
       { path: ROUTES.RESET_PASSWORD, element: <ResetPasswordPage /> },
       { path: ROUTES.EMAIL_CONFIRMED, element: <EmailConfirmedPage /> },

@@ -6,6 +6,7 @@ import { routesConfig } from './routes';
 import { ContractorProposalsPage } from '../../features/contractor/ContractorProposalsPage';
 import { ExecutionPackagePage } from '../../features/execution/ExecutionPackagePage';
 import { NotFoundPage } from '../../features/auth/NotFoundPage';
+import { RegisterPage } from '../../features/auth/RegisterPage';
 import vercelConfig from '../../../vercel.json';
 
 const dashboardRoutes = routesConfig[2].children;
@@ -41,6 +42,7 @@ describe('authentication and SPA fallback routes', () => {
   const authPaths = [
     ROUTES.LOGIN,
     ROUTES.REGISTER,
+    ROUTES.SIGNUP,
     ROUTES.FORGOT_PASSWORD,
     ROUTES.RESET_PASSWORD,
     ROUTES.EMAIL_CONFIRMED,
@@ -51,6 +53,13 @@ describe('authentication and SPA fallback routes', () => {
       const matches = matchRoutes(routesConfig, path);
       expect(matches?.some((match) => match.route.path === path), `unresolved auth path ${path}`).toBe(true);
     }
+  });
+
+  it('maps /signup to the existing registration page', async () => {
+    const route = authRoutes.find((candidate) => candidate.path === ROUTES.SIGNUP);
+    const loadedModule = await route.element.type._payload._result();
+
+    expect(loadedModule.default).toBe(RegisterPage);
   });
 
   it('rewrites direct requests to the SPA and resolves unknown paths to NotFoundPage', async () => {
