@@ -112,8 +112,8 @@ export function ProposalBuilderModal({ isOpen, onClose, packageId, onSubmitted }
     if (eligibility === 'blocked') {
       return (
         <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-          تقديم العروض يتطلب حساباً موثقاً من إدارة المنصة.{' '}
-          <Link to={ROUTES.CONTRACTOR_PROFILE} className="font-semibold underline">أكمل التوثيق من ملفك المهني</Link>
+          حسابك ليس معتمداً بعد؛ تقديم العروض متوقف حتى اعتماد التوثيق من الإدارة.{' '}
+          <Link to={ROUTES.CONTRACTOR_PROFILE} className="font-semibold underline">عرض حالة التوثيق والمستندات</Link>
         </div>
       );
     }

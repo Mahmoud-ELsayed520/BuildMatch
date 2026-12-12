@@ -28,6 +28,7 @@ export function ContractorProfilePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const loadContractorData = useCallback(async () => {
     if (!user) return;
@@ -53,15 +54,21 @@ export function ContractorProfilePage() {
 
   // The service validates editable fields and relies on the authenticated row policy.
   const handleSaveProfile = async (values) => {
-    const updated = await contractorService.updateMyProfile(user.id, {
-      business_name: values.business_name,
-      bio: values.bio,
-      years_of_experience: values.years_of_experience,
-      specializations: values.specializations,
-    });
-    setProfile((current) => ({ ...current, ...updated }));
-    setEditing(false);
-    showNotification('تم حفظ بيانات الملف بنجاح', 'success');
+    setSaveError('');
+    try {
+      const updated = await contractorService.updateMyProfile(user.id, {
+        business_name: values.business_name,
+        bio: values.bio,
+        years_of_experience: values.years_of_experience,
+        specializations: values.specializations,
+      });
+      setProfile((current) => ({ ...current, ...updated }));
+      setEditing(false);
+      showNotification('تم حفظ بيانات الملف بنجاح', 'success');
+    } catch (err) {
+      setSaveError(parseSupabaseError(err));
+      throw err;
+    }
   };
 
   if (loading) {
@@ -108,6 +115,12 @@ export function ContractorProfilePage() {
         <div role="status" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           <span>أكمل ملفك المهني (النبذة والتخصصات) لتبدو أكثر موثوقية أمام أصحاب المشاريع.</span>
           <Button variant="outline" size="sm" onClick={() => setEditing(true)}>إكمال الملف</Button>
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {saveError}
         </div>
       )}
 

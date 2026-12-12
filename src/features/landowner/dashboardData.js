@@ -25,9 +25,11 @@ export async function getDashboardData() {
 
   for (const pkg of packages) {
     if (pkg.proposals?.[0]?.count > 0) {
-      const proposals = await proposalService.getProposalsForPackage(pkg.id);
+      const proposalsResult = await proposalService.getProposalsForPackage(pkg.id)
+        .then((value) => ({ status: 'fulfilled', value }))
+        .catch((reason) => ({ status: 'rejected', reason }));
 
-      proposals.forEach((proposal) => {
+      if (proposalsResult.status === 'fulfilled') proposalsResult.value.forEach((proposal) => {
         activities.push({
           id: `proposal-${proposal.id}`,
           title: `عرض من ${proposal.contractor?.business_name || 'مقاول'}`,
@@ -38,9 +40,16 @@ export async function getDashboardData() {
     }
 
     if (executionStatuses.includes(pkg.status)) {
-      const milestones = await executionService.getMilestones(pkg.id);
-      const requests = await executionService.getChangeRequests(pkg.id);
+      const [milestonesResult, requestsResult] = await Promise.all([
+        executionService.getMilestones(pkg.id)
+          .then((value) => ({ status: 'fulfilled', value }))
+          .catch((reason) => ({ status: 'rejected', reason })),
+        executionService.getChangeRequests(pkg.id)
+          .then((value) => ({ status: 'fulfilled', value }))
+          .catch((reason) => ({ status: 'rejected', reason })),
+      ]);
 
+      const milestones = milestonesResult.status === 'fulfilled' ? milestonesResult.value : [];
       milestones.forEach((milestone) => {
         if (milestone.status === 'submitted_for_review') {
           reviews.push({ ...milestone, packageId: pkg.id, packageTitle: pkg.title });
@@ -56,6 +65,7 @@ export async function getDashboardData() {
         });
       });
 
+      const requests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
       requests.forEach((request) => {
         if (request.status === 'submitted') {
           changes.push({ ...request, projectId: pkg.project_id });

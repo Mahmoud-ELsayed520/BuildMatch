@@ -94,8 +94,8 @@ export function ContractorDiscoveryPage() {
 
   const getApplyState = (item) => {
     if (!isContractor) return 'hidden';
-    if (contextError) return 'context-unavailable';
     if (biddedPackageIds.has(item.id)) return 'already';
+    if (!myProfile) return 'context-unavailable';
     return isVerified ? 'ready' : 'unverified';
   };
 
