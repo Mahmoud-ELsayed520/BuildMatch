@@ -93,9 +93,9 @@ PostgreSQL 17.12 remained live at `127.0.0.1:5433`; the harness verified the iso
 9. `20261117181620_harden_business_update_paths.sql`
 10. `20261127130000_close_security_gaps.sql`
 
-**Final results:** two clean migration cycles passed; **38 database security assertions passed, 0 failed**. Tests include exact write privileges, SECURITY DEFINER paths/grants, no anon application-table access, project/change-request/milestone/progress authorization, workflow RPCs, storage path and privacy checks, and concurrency cases. App suite: 11 files/33 tests passed; lint passed; production build passed. Details: [BACKEND_TEST_RESULTS.md](BACKEND_TEST_RESULTS.md).
+**Final results:** two clean migration cycles passed; **38 database security assertions passed, 0 failed**. Tests include exact write privileges, SECURITY DEFINER paths/grants, no anon application-table access, project/change-request/milestone/progress authorization, workflow RPCs, storage path and privacy checks, and concurrency cases. App suite: 11 files/33 tests passed; lint passed; production build passed. Details: [BACKEND_TEST_RESULTS.md](../archive/audits/BACKEND_TEST_RESULTS.md).
 
-The test harness now checks `current_setting('server_version')` and fails closed unless the connected runtime is exactly 17.12. The current rerun explicitly set `PG_BIN` to the extracted PostgreSQL 17.12 binaries. A PostgreSQL 18 binary was also discoverable on PATH, but neither it nor the PostgreSQL 18 service was used for the migration runs. The latest application and database results are recorded in [BACKEND_TEST_RESULTS.md](BACKEND_TEST_RESULTS.md).
+The test harness now checks `current_setting('server_version')` and fails closed unless the connected runtime is exactly 17.12. The current rerun explicitly set `PG_BIN` to the extracted PostgreSQL 17.12 binaries. A PostgreSQL 18 binary was also discoverable on PATH, but neither it nor the PostgreSQL 18 service was used for the migration runs. The latest application and database results are recorded in [BACKEND_TEST_RESULTS.md](../archive/audits/BACKEND_TEST_RESULTS.md).
 
 ## PostgreSQL 18 preservation check
 

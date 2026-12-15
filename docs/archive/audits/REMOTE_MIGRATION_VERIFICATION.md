@@ -73,4 +73,4 @@ On the already-running isolated Windows Temp cluster, `version()` returned Postg
 
 ## Rollout disposition
 
-No remote migration was applied, no history was repaired/forced, and no Auth, SMTP, Storage, or project setting was changed. Await the exact Project Leader migration approval and verified backup prerequisite documented in [FINAL_REMOTE_DEPLOYMENT_PLAN.md](FINAL_REMOTE_DEPLOYMENT_PLAN.md).
+No remote migration was applied, no history was repaired/forced, and no Auth, SMTP, Storage, or project setting was changed. Await the exact Project Leader migration approval and verified backup prerequisite documented in [FINAL_REMOTE_DEPLOYMENT_PLAN.md](../../10-backend/FINAL_REMOTE_DEPLOYMENT_PLAN.md).

@@ -50,4 +50,4 @@ No rollback was attempted. If an approved migration fails, stop and preserve sta
 
 ## Files and Git
 
-The current execution updated test-runner version enforcement, validated Supabase client env handling, and added a team handoff guide alongside the existing reports. Existing user changes and untracked user ZIP remain preserved. Nothing has been committed or pushed in this run. See [FINAL_INTEGRATION_TEST_REPORT.md](FINAL_INTEGRATION_TEST_REPORT.md) and [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md).
+The current execution updated test-runner version enforcement, validated Supabase client env handling, and added a team handoff guide alongside the existing reports. Existing user changes and untracked user ZIP remain preserved. Nothing has been committed or pushed in this run. See [FINAL_INTEGRATION_TEST_REPORT.md](../audits/FINAL_INTEGRATION_TEST_REPORT.md) and [FINAL_RELEASE_REPORT.md](../audits/FINAL_RELEASE_REPORT.md).

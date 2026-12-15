@@ -31,4 +31,4 @@ Supabase docs note redirect allowlists govern Auth callback destinations, templa
 
 ## Result
 
-Hosted signup/confirmation/recovery and SMTP delivery are **not verified**. The historical `42501` is **not conclusively diagnosed or remotely resolved**. The local Phase 2 app flow is covered by the local tests recorded in [FINAL_INTEGRATION_TEST_REPORT.md](FINAL_INTEGRATION_TEST_REPORT.md).
+Hosted signup/confirmation/recovery and SMTP delivery are **not verified**. The historical `42501` is **not conclusively diagnosed or remotely resolved**. The local Phase 2 app flow is covered by the local tests recorded in [FINAL_INTEGRATION_TEST_REPORT.md](../archive/audits/FINAL_INTEGRATION_TEST_REPORT.md).

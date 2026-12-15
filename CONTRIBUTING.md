@@ -10,12 +10,10 @@ To ensure smooth parallel engineering without code collisions or architecture dr
 
 | Team Role | Assignee | Primary Scope & Boundaries |
 | :--- | :--- | :--- |
-| **Project Leader / Architect** | Project Leader | System Architecture, Supabase Database, SQL Migrations, RLS Policies, Storage Buckets, RPC Functions, Figma Master UI/UX, Shared Service Contracts, PR Reviews. |
-| **Frontend Engineer** | Teammate 1 | Landowner UI BM-008-BM-013; `src/features/landowner/`. |
-| **Frontend Engineer** | Teammate 2 | Contractor UI BM-014-BM-018; `src/features/contractor/`. |
-| **Frontend Engineer** | Teammate 3 | Execution/Admin UI BM-019-BM-026; `src/features/execution/`, `src/features/admin/`. |
-
-The project leader maps these labels to names and owns the shared Auth foundation, routes, services, database, Storage authorization, and integration approval.
+| **Project Leader / Architect** | Mahmoud EL Sayed | System Architecture, Backend, Supabase, SQL migrations, RLS, RPC, Storage, Authentication, Admin Dashboard, shared services, integration, and PR review. |
+| **Landowner Engineer** | Remon Awad | Landowner module and `src/features/landowner/`. |
+| **Contractor Engineer** | Mohamed Magdy | Contractor module and `src/features/contractor/`. |
+| **Execution Engineer** | Kareem Mostafa | Execution and Milestones module and `src/features/execution/`. |
 
 > **Critical Rule:** Frontend engineers must NOT modify database migrations, invent custom API endpoints, or bypass Supabase client contracts. All data interactions must use the standardized service layers defined under `src/services/` and documented in [`docs/03-system-design/16-api-and-integration-design.md`](docs/03-system-design/16-api-and-integration-design.md).
 

@@ -1,6 +1,6 @@
 # PR #4 Security and BOQ Remediation Report
 
-**Status: Historical remediation record; the current repository/readiness state is in [the full project audit](../FULL_PROJECT_AUDIT_AND_REMEDIATION_REPORT.md).**
+**Status: Historical remediation record; the current repository/readiness state is in [the full project audit](FULL_PROJECT_AUDIT_AND_REMEDIATION_REPORT.md).**
 
 ## Commit and branch state
 

@@ -2,7 +2,7 @@
 
 ## Current status
 
-The project uses React 18, Vite 5, Supabase JS, PostgreSQL 17, and Supabase Storage. The connected BuildMatch database was inspected read-only on 2026-11-17 and reported PostgreSQL 17.12 with six baseline migrations. The three latest migrations in this checkout are local-only and require project leader review before any remote rollout. Do not run remote migration or deployment commands from this guide.
+The project uses React 18, Vite 5, Supabase JS, PostgreSQL, and Supabase Storage. The repository contains 34 migration files. Earlier hosted read-only snapshots are historical and do not establish the current hosted migration state. Do not run remote migration or deployment commands from this guide.
 
 ## Requirements
 
@@ -47,7 +47,7 @@ Read [`docs/09-integration/INTEGRATION-READINESS-REPORT.md`](docs/09-integration
 
 ## Team implementation and PR workflow
 
-Ownership is Teammate 1: BM-008-BM-013 Landowner; Teammate 2: BM-014-BM-018 Contractor; Teammate 3: BM-019-BM-026 Execution/Admin. The project leader owns shared Auth, API/services, routes, database/Storage security, and final integration. Follow the PowerShell commands in [`CONTRIBUTING.md`](CONTRIBUTING.md). Before staging, inspect `git status --short` and `git diff --name-only`; stage only files in your assigned feature directory. PRs target `develop`, reference BM IDs, include changed files, tests, screenshots where useful, and remaining limitations.
+Ownership is Remon Awad: Landowner; Mohamed Magdy: Contractor; Kareem Mostafa: Execution and Milestones. Mahmoud EL Sayed owns architecture, backend/Supabase, Authentication, Admin Dashboard, and integration. Follow the PowerShell commands in [`CONTRIBUTING.md`](CONTRIBUTING.md). Before staging, inspect `git status --short` and `git diff --name-only`; stage only files in your assigned feature directory. PRs target `develop`, reference BM IDs, include changed files, tests, screenshots where useful, and remaining limitations.
 
 The shared foundation PRs and feature branches must be synchronized by the project leader before teammates branch. GitHub branch protection settings could not be inspected with the available connector; the project leader should verify required reviews and CI checks manually.
 

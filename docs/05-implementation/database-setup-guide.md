@@ -2,9 +2,9 @@
 
 ## Current database evidence
 
-A read-only inspection of the connected BuildMatch Supabase project on 2026-11-17 reported PostgreSQL 17.12 and six applied baseline migration versions (`20261116000001` through `20261117000002`). Three later local migrations harden milestone updates, bootstrap Auth profiles, and restrict package/proposal/change-request writes. None has been applied remotely. Remote checks found direct milestone UPDATE for `anon` and `authenticated`, no Auth profile trigger, and client UPDATE grants on change requests, packages, and proposals. All three local migrations require separate PostgreSQL 17 and Production review before any project leader rollout.
+The repository contains 34 ordered migration files. Earlier read-only hosted snapshots are historical evidence and must not be interpreted as the current hosted migration ledger. No live hosted Supabase validation was performed during this documentation closure.
 
-The three remote Storage buckets were confirmed private with these limits: `project-files` 25 MiB, `verification-docs` 10 MiB, and `progress-photos` 15 MiB, with the configured MIME lists in the storage migration. Dashboard Auth settings were not inspected.
+The Storage migration declares private buckets named `project-files`, `verification-docs`, and `progress-photos`. The frontend and migration files define the bucket limits and MIME rules, but hosted bucket behavior requires separate live verification.
 
 ## Safe local database regression tests
 
@@ -15,9 +15,9 @@ $env:PG_BIN = 'C:\Program Files\PostgreSQL\17\bin'
 npm run test:db
 ```
 
-The test runner uses a dedicated local cluster at `.pgdata_test` and port 5433 by default. It verifies the running server's data directory equals the configured test directory before dropping the fixed test database `buildmatch_real_test`. If the data directory does not match, the test stops before destructive database setup. Do not configure `PG_PORT` or `PG_DATA_DIR` for a shared or remote database.
+The test runner uses an isolated local cluster and verifies the running server identity and data directory before destructive setup. Do not configure `PG_PORT` or `PG_DATA_DIR` for a shared or remote database.
 
-The test suite applies all nine checked-in migrations and seed data in two clean local cycles. It tests Auth profile bootstrap/backfill, business and milestone privileges, RLS boundaries, RPC grants, transitions/locking, Storage access, and migration behavior. This standalone PostgreSQL 18.6 harness does not establish PostgreSQL 17 compatibility, emulate Auth email delivery, or prove remote dashboard configuration.
+The runner requires PostgreSQL 17.12 for migration and security validation. PostgreSQL 18.6 was available in the documentation environment but did not satisfy the runner's compatibility guard. It cannot be used as evidence of PostgreSQL 17.12 compatibility.
 
 Other local checks:
 

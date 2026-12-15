@@ -62,7 +62,7 @@ Current production HTTP results:
 | `/auth/confirmed` | 404 | `text/plain` | No |
 | Unknown path | 404 | `text/plain` | No |
 
-The exact deployed SHA returns 404 for `vercel.json`; its `vite.config.js` exists but does not provide a rewrite. The current local [`vercel.json`](../vercel.json), already present in local HEAD, contains the SPA fallback `/(.*) -> /index.html`. This confirms that production is serving a different source revision from the current local branch and explains why production requests never reach React Router.
+The exact deployed SHA returns 404 for `vercel.json`; its `vite.config.js` exists but does not provide a rewrite. The current local [`vercel.json`](../../../vercel.json), already present in local HEAD, contains the SPA fallback `/(.*) -> /index.html`. This confirms that production is serving a different source revision from the current local branch and explains why production requests never reach React Router.
 
 The Vercel project has no current root `api/` or `functions/` directory; the app's API services call Supabase. The local preview served existing JavaScript and CSS assets with the expected MIME types. The catch-all rewrite is suitable for the current static SPA; if serverless API routes are introduced later, their routing must be explicitly preserved ahead of a fallback.
 
@@ -72,17 +72,17 @@ The prior successful `develop` deployment at `e93b06ce63e105469ce1e302b88e31f3a0
 
 A fresh Vite build in a unique system-temp directory was served with `vite preview`. Direct requests to `/`, `/login`, `/register`, `/forgot-password`, `/reset-password`, `/auth/confirmed`, and an unknown route each returned HTTP 200 HTML containing the React root. The built JS and CSS returned HTTP 200 with `text/javascript` and `text/css`.
 
-The React route tests in [`routes.test.jsx`](../src/app/router/routes.test.jsx) verify all Auth paths match, unknown paths resolve to `NotFoundPage`, and Admin workflows require the Admin role. Login and recovery page behavior is covered in the existing component tests. Browser automation could not be obtained in this environment, so no interactive browser DOM/console session was claimed. These local checks do not prove production routing.
+The React route tests in [`routes.test.jsx`](../../../src/app/router/routes.test.jsx) verify all Auth paths match, unknown paths resolve to `NotFoundPage`, and Admin workflows require the Admin role. Login and recovery page behavior is covered in the existing component tests. Browser automation could not be obtained in this environment, so no interactive browser DOM/console session was claimed. These local checks do not prove production routing.
 
 ### Required production remediation
 
-The necessary configuration is already in local HEAD: the existing catch-all rewrite in [`vercel.json`](../vercel.json). Production requires an approved publication of a reviewed revision containing that configuration and an authorized deployment. The local worktree contains extensive pre-existing changes, so it must **not** be published wholesale without first isolating and reviewing the intended release scope. No Git publication or deployment was performed.
+The necessary configuration is already in local HEAD: the existing catch-all rewrite in [`vercel.json`](../../../vercel.json). Production requires an approved publication of a reviewed revision containing that configuration and an authorized deployment. The local worktree contains extensive pre-existing changes, so it must **not** be published wholesale without first isolating and reviewing the intended release scope. No Git publication or deployment was performed.
 
 ## 3. Supabase Auth and email verification
 
 The read-only Vercel environment-name listing found `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Production. No relevant Supabase/Vite variable names were found in Preview. Values were not requested, read, or recorded. This means a Preview build needs its public client settings configured through the authorized Vercel settings path; no configuration was changed.
 
-An unauthenticated `GET /auth/v1/settings` returned HTTP 401. The latest prior public-settings request, recorded in [`AUTH_AND_EMAIL_CONFIGURATION.md`](10-backend/AUTH_AND_EMAIL_CONFIGURATION.md), returned HTTP 200 on 2026-12-12 and reported signup and email enabled with auto-confirm disabled. That response does not verify SMTP, templates, Site URL, redirect allowlist, delivery, or real account behavior. The local [`supabase/config.toml`](../supabase/config.toml) uses localhost and `enable_confirmations = false`; it is not evidence of hosted settings.
+An unauthenticated `GET /auth/v1/settings` returned HTTP 401. The latest prior public-settings request, recorded in [`AUTH_AND_EMAIL_CONFIGURATION.md`](../../10-backend/AUTH_AND_EMAIL_CONFIGURATION.md), returned HTTP 200 on 2026-12-12 and reported signup and email enabled with auto-confirm disabled. That response does not verify SMTP, templates, Site URL, redirect allowlist, delivery, or real account behavior. The local [`supabase/config.toml`](../../../supabase/config.toml) uses localhost and `enable_confirmations = false`; it is not evidence of hosted settings.
 
 No explicitly authorized disposable test account or controlled mailbox was available. No account was created or modified, and no signup, login, resend, confirmation, recovery, password-reset request, or email was sent. Therefore:
 

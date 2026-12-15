@@ -25,7 +25,7 @@ All deliverables have been produced in professional, academic-grade technical En
 
 Every required deliverable specified in the master execution prompt has been authored, verified, and placed within `docs/03-system-design/`:
 
-1. **[`README.md`](./README.md)**: Master documentation index, platform overview, implementation status, and diagram catalog.
+1. **[`README.md`](../archive/audits/README.md)**: Master documentation index, platform overview, implementation status, and diagram catalog.
 2. **[`01-system-overview.md`](./01-system-overview.md)**: System vision, executive summary, boundaries, and stakeholder context.
 3. **[`02-problem-statement-and-objectives.md`](./02-problem-statement-and-objectives.md)**: Egyptian market defects, As-Is vs. To-Be processes, and SMART objectives.
 4. **[`03-functional-requirements.md`](./03-functional-requirements.md)**: 33 uniquely identified requirements (FR-*) across all 8 approved MVP modules.

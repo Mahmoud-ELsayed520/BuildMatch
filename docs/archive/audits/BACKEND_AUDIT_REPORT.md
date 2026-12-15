@@ -51,7 +51,7 @@ Local-only definer routines added by earlier migrations (`update_milestone_statu
 
 ## Environment and test evidence
 
-PostgreSQL 17.12 was live on `127.0.0.1:5433`, isolated in a temporary directory outside the repository; live query returned server_version `17.12`. The runner was updated to reject any server version other than 17.12. PostgreSQL 18 was discovered on disk but was not used as the runtime. Full evidence and limitations are in [POSTGRESQL_17_LOCAL_VALIDATION.md](POSTGRESQL_17_LOCAL_VALIDATION.md).
+PostgreSQL 17.12 was live on `127.0.0.1:5433`, isolated in a temporary directory outside the repository; live query returned server_version `17.12`. The runner was updated to reject any server version other than 17.12. PostgreSQL 18 was discovered on disk but was not used as the runtime. Full evidence and limitations are in [POSTGRESQL_17_LOCAL_VALIDATION.md](../../10-backend/POSTGRESQL_17_LOCAL_VALIDATION.md).
 
 | Check | Result |
 |---|---|
@@ -75,4 +75,4 @@ No commit or push occurred. Existing teammate/auth edits and untracked user file
 
 Project identity was rechecked as `enhnyxwdcbodifynlstf`, PostgreSQL 17.12.0.000. Remote migration history still contains only the first six local versions; the four later migrations remain pending. Current Security Advisor counts match the earlier snapshot: 1 mutable search path (`public.handle_updated_at`), 4 anon-callable and 9 authenticated-callable SECURITY DEFINER findings, and 1 disabled leaked-password-protection finding. Current Performance Advisor returned 8 unindexed foreign keys, 39 RLS init-plan findings, and 29 unused indexes; Health Advisor returned no findings.
 
-Read-only catalog checks confirmed a missing Auth profile bootstrap trigger, three eligible Auth users without profiles (aggregate only), broad `anon`/`authenticated` table grants on inspected public relations, and legacy direct workflow write policies. No migration, Auth, SMTP, Storage, or other remote setting changed. See [REMOTE_MIGRATION_VERIFICATION.md](REMOTE_MIGRATION_VERIFICATION.md) and the approval-gated [FINAL_REMOTE_DEPLOYMENT_PLAN.md](FINAL_REMOTE_DEPLOYMENT_PLAN.md). Phase 3 is partially complete; hosted remediation is not deployed.
+Read-only catalog checks confirmed a missing Auth profile bootstrap trigger, three eligible Auth users without profiles (aggregate only), broad `anon`/`authenticated` table grants on inspected public relations, and legacy direct workflow write policies. No migration, Auth, SMTP, Storage, or other remote setting changed. See [REMOTE_MIGRATION_VERIFICATION.md](REMOTE_MIGRATION_VERIFICATION.md) and the approval-gated [FINAL_REMOTE_DEPLOYMENT_PLAN.md](../../10-backend/FINAL_REMOTE_DEPLOYMENT_PLAN.md). Phase 3 is partially complete; hosted remediation is not deployed.

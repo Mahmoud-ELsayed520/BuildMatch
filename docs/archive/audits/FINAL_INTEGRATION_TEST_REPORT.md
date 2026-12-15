@@ -35,6 +35,6 @@
 - Read-only Storage catalog: `storage.objects` RLS enabled; three private buckets with recorded MIME/size limits and scoped object policies. Progress-photo object INSERT currently checks package assignment/folder; local progress-row constraints check package/milestone references. No HTTP upload was run.
 - No backup status/time, Auth configuration, SMTP settings, or email delivery evidence was available through the connected tooling. Read-only SQL/catalog findings are detailed in [REMOTE_MIGRATION_VERIFICATION.md](REMOTE_MIGRATION_VERIFICATION.md).
 
-See [AUTH_EMAIL_REMOTE_VERIFICATION.md](AUTH_EMAIL_REMOTE_VERIFICATION.md) and [PHASE_3_FINAL_CLOSURE_REPORT.md](PHASE_3_FINAL_CLOSURE_REPORT.md) for blocked remote checks and approval gates.
+See [AUTH_EMAIL_REMOTE_VERIFICATION.md](../../10-backend/AUTH_EMAIL_REMOTE_VERIFICATION.md) and [PHASE_3_FINAL_CLOSURE_REPORT.md](../phase-reports/PHASE_3_FINAL_CLOSURE_REPORT.md) for blocked remote checks and approval gates.
 
 This final execution's release summary and exact blocker list are in [FINAL_RELEASE_REPORT.md](FINAL_RELEASE_REPORT.md). Local HEAD is `d71327f`; the cached origin tracking ref is `6aff7d8`, so local develop appears one commit ahead, but GitHub could not be reached (`github.com:443`) and the remote state is unverified.

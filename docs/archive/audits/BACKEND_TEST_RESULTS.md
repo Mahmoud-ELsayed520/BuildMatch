@@ -3,7 +3,7 @@
 **Phase 4 remediation rerun status (2026-12-11):** PostgreSQL 17.12 integration passed with 22 migrations. The real harness ran against a newly initialized isolated cluster; PostgreSQL 18.6 was not used. The application suite, lint, build and PostgreSQL-safety unit tests pass on the current worktree.
 
 **Final Phase 1 run:** 2026-11-27
-**Database target:** PostgreSQL 17.12, `127.0.0.1:5433`, isolated Windows Temp cluster. No credentials are used by the report. See [POSTGRESQL_17_LOCAL_VALIDATION.md](POSTGRESQL_17_LOCAL_VALIDATION.md).
+**Database target:** PostgreSQL 17.12, `127.0.0.1:5433`, isolated Windows Temp cluster. No credentials are used by the report. See [POSTGRESQL_17_LOCAL_VALIDATION.md](../../10-backend/POSTGRESQL_17_LOCAL_VALIDATION.md).
 
 ## Commands and exact results
 
@@ -45,7 +45,7 @@ No Supabase Remote migration, SQL mutation, Storage setting, Auth setting, SMTP 
 
 Run after the local Auth client changes: `npm test -- --reporter=dot` — **12 test files passed, 39 tests passed, 0 failed**. Added explicit redirect-origin/path tests, incomplete signup handling, no-profile-write assertions, active-session password update, and confirmation resend/throttling checks. `npm run lint` passed with zero warnings. `npm run build` passed (Vite transformed 1,690 modules). No database SQL or migration changed in Phase 2, so the PostgreSQL suite was not rerun; the Phase 1 PostgreSQL 17.12 results above remain the database evidence.
 
-These are local mocked app tests/builds. They do not prove hosted email delivery, real confirmation/recovery link exchange, or hosted Auth configuration. Details and caveats are in [PHASE_2_AUTH_EMAIL_CLOSURE_REPORT.md](PHASE_2_AUTH_EMAIL_CLOSURE_REPORT.md).
+These are local mocked app tests/builds. They do not prove hosted email delivery, real confirmation/recovery link exchange, or hosted Auth configuration. Details and caveats are in [PHASE_2_AUTH_EMAIL_CLOSURE_REPORT.md](../phase-reports/PHASE_2_AUTH_EMAIL_CLOSURE_REPORT.md).
 
 ## Current final local rerun (2026-11-27)
 
@@ -53,4 +53,4 @@ The current local suite was rerun: `npm test -- --reporter=dot` — **13 files /
 
 The real database suite was rerun against the isolated loopback cluster after live SQL verified `server_version` = **17.12** and `data_directory` = `C:/Users/PC/AppData/Local/Temp/BuildMatch-PG17-Connection-20261127`. It applied ten migrations plus seed in two clean cycles and passed **38 security assertions / 0 failed**. The runner was hardened to reject any runtime version other than exactly 17.12; it discovered a PostgreSQL 18 binary on disk, but the live server was PG17.12 and PostgreSQL 18 was not used. No Supabase Remote changes occurred.
 
-The current read-only remote baseline is in [REMOTE_MIGRATION_VERIFICATION.md](REMOTE_MIGRATION_VERIFICATION.md). Remote Auth, migration, Storage, and post-migration tests were not run; those checks need the explicit approval and prerequisites listed in [PHASE_3_FINAL_CLOSURE_REPORT.md](PHASE_3_FINAL_CLOSURE_REPORT.md).
+The current read-only remote baseline is in [REMOTE_MIGRATION_VERIFICATION.md](REMOTE_MIGRATION_VERIFICATION.md). Remote Auth, migration, Storage, and post-migration tests were not run; those checks need the explicit approval and prerequisites listed in [PHASE_3_FINAL_CLOSURE_REPORT.md](../phase-reports/PHASE_3_FINAL_CLOSURE_REPORT.md).

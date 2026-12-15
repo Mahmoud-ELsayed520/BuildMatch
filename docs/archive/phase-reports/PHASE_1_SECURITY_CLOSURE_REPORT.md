@@ -52,11 +52,11 @@ The local chain additionally contains the milestone, package publication, propos
 
 ## Migration ordering / PostgreSQL 17.12 results
 
-The original nine migrations were retained unchanged. One forward-only migration was added as `20261127130000_close_security_gaps.sql`, after `20261117181620_harden_business_update_paths.sql`. The exact order is recorded in [DATABASE_MIGRATION_ROLLOUT.md](DATABASE_MIGRATION_ROLLOUT.md).
+The original nine migrations were retained unchanged. One forward-only migration was added as `20261127130000_close_security_gaps.sql`, after `20261117181620_harden_business_update_paths.sql`. The exact order is recorded in [DATABASE_MIGRATION_ROLLOUT.md](../audits/DATABASE_MIGRATION_ROLLOUT.md).
 
 On PG17.12, `npm run test:db` executed two full clean database cycles. Each applied all 10 migrations and seed in timestamp order, with zero skipped statements. Result: **38 passed, 0 failed database security assertions**. The second cycle proved clean initialization from an empty DB, not arbitrary replay of migration SQL over an already migrated production schema.
 
-App checks: `npm test` — 11 files/33 tests passed; `npm run lint` — passed; `npm run build` — passed (Vite transformed 1,687 modules). Exact test breakdown is in [BACKEND_TEST_RESULTS.md](BACKEND_TEST_RESULTS.md).
+App checks: `npm test` — 11 files/33 tests passed; `npm run lint` — passed; `npm run build` — passed (Vite transformed 1,687 modules). Exact test breakdown is in [BACKEND_TEST_RESULTS.md](../audits/BACKEND_TEST_RESULTS.md).
 
 ## Before/after behavior
 

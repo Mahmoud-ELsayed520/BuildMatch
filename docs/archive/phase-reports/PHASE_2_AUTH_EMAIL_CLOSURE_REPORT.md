@@ -22,7 +22,7 @@ The current registration client has no `profiles` or `contractor_profiles` inser
 - `npm test -- --reporter=dot`: **12 files passed, 39 tests passed, 0 failed**.
 - `npm run lint`: passed, zero warnings.
 - `npm run build`: passed; Vite transformed 1,690 modules.
-- PostgreSQL was not rerun because Phase 2 changed no SQL/migration. The existing Phase 1 PostgreSQL 17.12 clean migration-cycle and security regression evidence is retained in [BACKEND_TEST_RESULTS.md](BACKEND_TEST_RESULTS.md).
+- PostgreSQL was not rerun because Phase 2 changed no SQL/migration. The existing Phase 1 PostgreSQL 17.12 clean migration-cycle and security regression evidence is retained in [BACKEND_TEST_RESULTS.md](../audits/BACKEND_TEST_RESULTS.md).
 
 These checks validate local code paths and mocked client behavior. They do not prove confirmation or recovery mail delivery, actual hosted callback exchange, hosted redirect allowlists, SMTP, password policy, or hosted leaked-password protection.
 
@@ -33,4 +33,4 @@ These checks validate local code paths and mocked client behavior. They do not p
 3. To diagnose the historical 42501 conclusively, provide the exact old request path and safe redacted client/server log context, then reproduce after authorized hosted remediation. This phase intentionally did not query or alter Remote.
 4. Runtime delivery and real email-link flows require a project-owned mailbox/provider setup and authorized end-to-end test after hosted configuration approval.
 
-See [AUTH_AND_EMAIL_CONFIGURATION.md](AUTH_AND_EMAIL_CONFIGURATION.md), [TEAM_INTEGRATION_CONTRACTS.md](TEAM_INTEGRATION_CONTRACTS.md), and [BACKEND_TEST_RESULTS.md](BACKEND_TEST_RESULTS.md).
+See [AUTH_AND_EMAIL_CONFIGURATION.md](../../10-backend/AUTH_AND_EMAIL_CONFIGURATION.md), [TEAM_INTEGRATION_CONTRACTS.md](../../10-backend/TEAM_INTEGRATION_CONTRACTS.md), and [BACKEND_TEST_RESULTS.md](../audits/BACKEND_TEST_RESULTS.md).

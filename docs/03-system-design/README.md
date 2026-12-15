@@ -6,10 +6,10 @@
 | **System Classification** | Construction Marketplace & Construction Project Management Web Platform |
 | **Document Directory** | `docs/03-system-design/` |
 | **Target Audience** | DEPI Academic Evaluation Committee, Senior Software Architects, Full-Stack Engineers |
-| **Version** | 1.0.0 (Production-Ready Architecture) |
+| **Version** | 1.1.0 (Current repository-grounded architecture index) |
 | **Date** | 2026-11-16 |
 | **Author** | Senior System Analyst, Software Architect & Database Engineer |
-| **Status** | Approved & Fully Grounded in Repository Technical Reality |
+| **Status** | Historical academic master index; current evidence boundaries are maintained in `docs/FINAL_ACCEPTANCE_REPORT.md` |
 
 ---
 
@@ -39,7 +39,7 @@ This directory contains the complete, authoritative **System Analysis & Design (
 | **BM-SAD-18** | [`18-testing-and-validation-strategy.md`](./18-testing-and-validation-strategy.md) | **Testing & Validation Strategy** | Multi-tier test pyramid, verified 13/13 database test evidence, Vitest, and ESLint. |
 | **BM-SAD-19** | [`19-deployment-strategy.md`](./19-deployment-strategy.md) | **Deployment Strategy & DevOps Guide** | Branching strategy, CI pipeline, rollback procedures, and cloud deployment roadmap. |
 | **BM-SAD-20** | [`20-design-decisions-and-traceability.md`](./20-design-decisions-and-traceability.md) | **Design Decisions & Traceability Matrix** | 10 Architectural Decision Records (ADRs) and End-to-End Traceability Matrix. |
-| **BM-DIAG** | [`diagrams/README.md`](./diagrams/README.md) | **Diagram Source Repository** | Catalog of all 33 editable Mermaid (`.mmd`) diagram source files. |
+| **BM-DIAG** | [`diagrams/README.md`](../archive/audits/README.md) | **Diagram Source Repository** | Catalog of all 33 editable Mermaid (`.mmd`) diagram source files. |
 | **BM-REP** | [`COMPLETION-REPORT.md`](./COMPLETION-REPORT.md) | **Phase Completion & Verification Report** | Formal DEPI completion audit, deliverables checklist, and Git push verification. |
 
 ---
@@ -76,8 +76,8 @@ Every technical assertion in this documentation is calibrated against verified r
 | **Transactional RPCs** | **Implemented & Verified** | 5 atomic procedures in `20261116000003_functions_and_rpc.sql` (2-client concurrency test passed). |
 | **Storage Buckets & RLS** | **Implemented & Verified** | 3 private buckets in `20261116000004_storage_buckets.sql` (multi-tenant folder isolation passed). |
 | **Static Code Quality** | **Implemented & Verified** | ESLint (`npm run lint`): **0 errors, 0 warnings** (`--max-warnings 0`). |
-| **Frontend Unit Tests** | **Implemented & Verified** | Vitest (`npm run test`): **2 files passed, 3 tests passed** in ~15s. |
-| **Production Build** | **Implemented & Verified** | Vite 5 (`npm run build`): Compiled production bundle in ~11s. |
+| **Frontend Unit Tests** | **Implemented & Verified** | Vitest (`npm run test`): current closure run passed 57 test files and 374 tests. |
+| **Production Build** | **Implemented & Verified** | Vite 5 (`npm run build`): current closure build completed successfully. |
 | **Frontend Feature Pages** | **Designed & Approved** | Page controllers and components in `src/features/` currently being enhanced with detailed forms. |
 | **Cloud Hosting (Vercel)** | **Planned Target** | Deployment strategy and configuration drafted; awaiting remote cloud setup. |
 | **Supabase Cloud Project** | **Planned Target** | Project provisioning roadmap documented; awaiting cloud project creation. |

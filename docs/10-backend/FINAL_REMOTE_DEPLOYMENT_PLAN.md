@@ -2,7 +2,7 @@
 
 **Plan status:** prepared from read-only inspection on 2026-11-27. **No remote migration or setting was changed.** Target identity was verified as Supabase project `enhnyxwdcbodifynlstf` (BuildMatch, `eu-west-2`, `ACTIVE_HEALTHY`, PostgreSQL `17.12.0.000`).
 
-> Historical snapshot: this plan predates the Vercel SPA configuration and Production deployment documented in the later [production authentication investigation](../PRODUCTION_AUTH_DEPLOYMENT_REPORT.md). Its statements about the absence of `vercel.json` and deployment status are time-scoped; the Supabase backup, migration, and hosted-auth gates below remain separate and unverified.
+> Historical snapshot: this plan predates the Vercel SPA configuration and Production deployment documented in the later [production authentication investigation](../archive/audits/PRODUCTION_AUTH_DEPLOYMENT_REPORT.md). Its statements about the absence of `vercel.json` and deployment status are time-scoped; the Supabase backup, migration, and hosted-auth gates below remain separate and unverified.
 
 ## Current preconditions
 
