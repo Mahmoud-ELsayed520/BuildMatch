@@ -69,5 +69,3 @@ Detailed installation, environment setup, migration safety, and development inst
 - Remon Awad: Landowner module.
 - Mohamed Magdy: Contractor module.
 - Kareem Mostafa: Execution and Milestones module.
-
-Kareem Mostafa does not own the Admin Dashboard.
