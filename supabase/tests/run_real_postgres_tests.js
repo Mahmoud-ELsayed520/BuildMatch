@@ -10,17 +10,26 @@
  * 6. Repeats the full migration cycle twice from clean isolated databases to prove idempotency.
  */
 
-import { spawn, execSync } from 'child_process';
+import { spawn, execSync, execFileSync } from 'child_process';
 import pkg from 'pg';
-const { Client } = pkg;
+const { Client: PostgresClient } = pkg;
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import os from 'os';
 import crypto from 'crypto';
 import {
-  runAfterTestServerIdentity,
+  assertNoExternalDataDirectory,
+  assertPortAvailable,
+  cleanupOwnedTestCluster,
+  createIsolatedDatabase,
+  createOwnedServerProcess,
+  createOwnedTestCluster,
+  createUniqueDatabaseName,
+  getTestPort,
+  runWithCleanup,
   TestServerSafetyError,
+  verifyOwnedServerProcess,
+  verifyOwnedTestCluster,
   verifyTestServerIdentity,
 } from './postgresTestSafety.js';
 
@@ -31,12 +40,82 @@ const migrationsDir = path.resolve(__dirname, '../migrations');
 const seedFile = path.resolve(__dirname, '../seed/seed.sql');
 
 // Configuration
-const TEST_PORT = parseInt(process.env.PG_PORT || '55433', 10);
-const TEST_DATA_DIR = process.env.PG_DATA_DIR || path.join(os.tmpdir(), `buildmatch-pg17-${crypto.randomUUID()}`);
-const DB_NAME = 'buildmatch_real_test';
+const TEST_PORT = getTestPort();
+const TEST_DB_USER = 'buildmatch_test_admin';
+const TEST_DB_PASSWORD = crypto.randomBytes(32).toString('hex');
+const TEST_AUTHENTICATOR_PASSWORD = crypto.randomBytes(32).toString('hex');
+let TEST_CLUSTER = null;
+let TEST_DATA_DIR = null;
+let TEST_SERVER_PROCESS = null;
+let DB_NAME = null;
+
+class Client extends PostgresClient {
+  constructor(config = {}) {
+    const user = config.user === 'authenticator' ? 'authenticator' : TEST_DB_USER;
+    super({
+      ...config,
+      user,
+      password: user === 'authenticator' ? TEST_AUTHENTICATOR_PASSWORD : TEST_DB_PASSWORD,
+    });
+    this.testConnectionRole = user;
+  }
+
+  async connect() {
+    if (TEST_SERVER_PROCESS) {
+      verifyOwnedServerProcess(TEST_SERVER_PROCESS, { requireRunning: true });
+    } else if (TEST_CLUSTER) {
+      throw new TestServerSafetyError('No owned PostgreSQL process is available for this test connection.');
+    }
+
+    const result = await super.connect();
+    if (TEST_SERVER_PROCESS) {
+      try {
+        if (this.testConnectionRole === 'authenticator') {
+          const identity = await this.query(`
+            SELECT inet_server_addr() = '127.0.0.1'::INET AS is_loopback,
+              inet_server_port() AS server_port,
+              current_setting('server_version') AS server_version;
+          `);
+          if (identity.rows[0]?.is_loopback !== true
+            || identity.rows[0]?.server_port !== TEST_PORT
+            || identity.rows[0]?.server_version !== '17.12') {
+            throw new TestServerSafetyError(
+              `The authenticator session connected to an unexpected PostgreSQL test server: ${JSON.stringify(identity.rows[0])}`
+            );
+          }
+        } else {
+          await verifyTestServerIdentity(this, TEST_CLUSTER.dataDirectory);
+        }
+        verifyOwnedServerProcess(TEST_SERVER_PROCESS, {
+          requireRunning: true,
+          requirePostmasterPid: true,
+        });
+      } catch (error) {
+        await super.end().catch(() => {});
+        throw error;
+      }
+    }
+    return result;
+  }
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function waitForProcessSpawn(proc) {
+  return new Promise((resolve, reject) => {
+    const onSpawn = () => {
+      proc.removeListener('error', onError);
+      resolve();
+    };
+    const onError = (error) => {
+      proc.removeListener('spawn', onSpawn);
+      reject(error);
+    };
+    proc.once('spawn', onSpawn);
+    proc.once('error', onError);
+  });
 }
 
 async function waitForLockBlocker(monitorClient, blockedPid, blockerPid, isSettled, label) {
@@ -110,63 +189,57 @@ function detectPostgresBin() {
   }
 
   throw new Error(
-    'PostgreSQL binaries could not be detected automatically.\n' +
-    'Please ensure PostgreSQL is installed and set the PG_BIN environment variable.\n' +
-    'Example: $env:PG_BIN = "C:\\Program Files\\PostgreSQL\\18\\bin"'
+    'PostgreSQL 17.12 binaries could not be detected automatically.\n' +
+    'Please install PostgreSQL 17.12 or set PG_BIN to its local bin directory.\n' +
+    'Example: $env:PG_BIN = "C:\\Program Files\\PostgreSQL\\17\\bin"'
   );
 }
 
-// 2. Initialize dedicated test cluster if not present
-function ensureTestClusterInitialized(pgBin) {
-  const versionFile = path.join(TEST_DATA_DIR, 'PG_VERSION');
-  if (fs.existsSync(versionFile)) {
-    return;
+// 2. Initialize only the empty data directory created inside this run's owned root.
+function ensureTestClusterInitialized(pgBin, cluster) {
+  verifyOwnedTestCluster(cluster);
+  const versionFile = path.join(cluster.dataDirectory, 'PG_VERSION');
+  if (fs.existsSync(versionFile) || fs.readdirSync(cluster.dataDirectory).length !== 0) {
+    throw new TestServerSafetyError('The newly created test data directory is not empty; refusing to reuse it.');
   }
 
-  console.log(`[PostgreSQL Runner] Initializing isolated test database cluster in ${TEST_DATA_DIR}...`);
-  fs.mkdirSync(TEST_DATA_DIR, { recursive: true });
+  console.log(`[PostgreSQL Runner] Initializing owned test cluster in ${cluster.dataDirectory}...`);
 
   const initdbName = process.platform === 'win32' ? 'initdb.exe' : 'initdb';
   const initdbPath = path.join(pgBin, initdbName);
-
-  execSync(`"${initdbPath}" -D "${TEST_DATA_DIR}" -U postgres -A trust -E UTF8`, {
-    stdio: 'pipe'
-  });
-
-  // Configure safe local-only network settings
-  const confPath = path.join(TEST_DATA_DIR, 'postgresql.conf');
-  fs.appendFileSync(confPath, `\nport = ${TEST_PORT}\nlisten_addresses = '127.0.0.1'\n`);
-  console.log('[PostgreSQL Runner] Test cluster successfully initialized.');
-}
-
-// 3. Ensure test PostgreSQL server is running
-async function ensureServerRunning(pgBin) {
-  const testClient = new Client({
-    host: '127.0.0.1',
-    port: TEST_PORT,
-    user: 'postgres',
-    database: 'postgres'
-  });
+  const passwordFile = path.join(cluster.rootDirectory, '.initdb-password');
 
   try {
-    await testClient.connect();
-    await verifyTestServerIdentity(testClient, TEST_DATA_DIR);
-    await testClient.end();
-    console.log(`[PostgreSQL Runner] Connected to isolated test cluster on port ${TEST_PORT}.`);
-    return null;
-  } catch (err) {
-    if (err instanceof TestServerSafetyError) {
-      await testClient.end().catch(() => {});
-      throw err;
-    }
-    // Server is not yet running on port; proceed to start it
-    void err;
+    fs.writeFileSync(passwordFile, `${TEST_DB_PASSWORD}\n`, { flag: 'wx', mode: 0o600 });
+    execFileSync(initdbPath, [
+      '-D', cluster.dataDirectory,
+      '-U', TEST_DB_USER,
+      '-A', 'scram-sha-256',
+      '--pwfile', passwordFile,
+      '-E', 'UTF8',
+    ], { stdio: 'pipe' });
+  } finally {
+    if (fs.existsSync(passwordFile)) fs.unlinkSync(passwordFile);
   }
 
-  console.log(`[PostgreSQL Runner] Starting dedicated PostgreSQL instance on port ${TEST_PORT}...`);
+  // Configure safe local-only network settings
+  const confPath = path.join(cluster.dataDirectory, 'postgresql.conf');
+  fs.appendFileSync(confPath, `\nport = ${TEST_PORT}\nlisten_addresses = '127.0.0.1'\n`);
+  verifyOwnedTestCluster(cluster);
+  console.log('[PostgreSQL Runner] Owned test cluster successfully initialized.');
+}
+
+// 3. Start only this run's server after confirming the requested loopback port is free.
+async function ensureServerRunning(pgBin, cluster, onProcessStarted) {
+  await assertPortAvailable(TEST_PORT);
+
   const postgresName = process.platform === 'win32' ? 'postgres.exe' : 'postgres';
-  const proc = spawn(path.join(pgBin, postgresName), [
-    '-D', TEST_DATA_DIR,
+  const postgresPath = path.join(pgBin, postgresName);
+  const pgCtlName = process.platform === 'win32' ? 'pg_ctl.exe' : 'pg_ctl';
+  const pgCtlPath = path.join(pgBin, pgCtlName);
+  console.log(`[PostgreSQL Runner] Starting owned PostgreSQL instance on port ${TEST_PORT}...`);
+  const proc = spawn(postgresPath, [
+    '-D', cluster.dataDirectory,
     '-p', String(TEST_PORT)
   ], { stdio: 'pipe' });
 
@@ -177,10 +250,18 @@ async function ensureServerRunning(pgBin) {
   });
 
   try {
+    await waitForProcessSpawn(proc);
+    const server = createOwnedServerProcess(proc, cluster, {
+      postgresPath,
+      pgCtlPath,
+      port: TEST_PORT,
+    });
+    onProcessStarted(server);
+
     for (let i = 0; i < 35; i++) {
       await sleep(400);
-      if (proc.exitCode !== null) {
-        throw new Error(`PostgreSQL test process exited during startup (code ${proc.exitCode}).`);
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        throw new Error(`PostgreSQL test process exited during startup (code ${proc.exitCode}, signal ${proc.signalCode}).`);
       }
 
       const client = new Client({
@@ -192,10 +273,10 @@ async function ensureServerRunning(pgBin) {
       try {
         await client.connect();
         const res = await client.query('SELECT version();');
-        await verifyTestServerIdentity(client, TEST_DATA_DIR);
+        verifyOwnedServerProcess(server, { requireRunning: true, requirePostmasterPid: true });
         console.log(`[PostgreSQL Runner] ${res.rows[0].version}`);
         await client.end();
-        return proc;
+        return server;
       } catch (err) {
         await client.end().catch(() => {});
         if (err instanceof TestServerSafetyError) throw err;
@@ -204,13 +285,12 @@ async function ensureServerRunning(pgBin) {
     }
 
     throw new Error(`Timeout waiting for PostgreSQL to start on port ${TEST_PORT}.`);
-  } catch (err) {
-    if (proc.exitCode === null && !proc.killed) proc.kill();
+  } catch (error) {
     const diagnostic = startupStderr.trim();
     if (diagnostic) {
-      throw new Error(`${err.message}\nPostgreSQL startup output:\n${diagnostic}`);
+      throw new Error(`${error.message}\nPostgreSQL startup output:\n${diagnostic}`);
     }
-    throw err;
+    throw error;
   }
 }
 
@@ -225,16 +305,7 @@ async function createFreshDatabase() {
   await rootClient.connect();
 
   try {
-    await runAfterTestServerIdentity(rootClient, TEST_DATA_DIR, async () => {
-      await rootClient.query(`
-        SELECT pg_terminate_backend(pid)
-        FROM pg_stat_activity
-        WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();
-      `);
-
-      await rootClient.query(`DROP DATABASE IF EXISTS ${DB_NAME};`);
-      await rootClient.query(`CREATE DATABASE ${DB_NAME};`);
-    });
+    await createIsolatedDatabase(rootClient, TEST_SERVER_PROCESS, DB_NAME);
   } finally {
     await rootClient.end();
   }
@@ -261,6 +332,7 @@ async function setupSupabaseShim(client) {
       END IF;
     END
     $$;
+    ALTER ROLE authenticator WITH PASSWORD '${TEST_AUTHENTICATOR_PASSWORD}';
     GRANT anon, authenticated, service_role TO authenticator;
 
     -- Create auth schema and auth.users
@@ -371,9 +443,9 @@ async function executeMigrationCycle(cycleNumber) {
   const migrationFilesOnDisk = fs.readdirSync(migrationsDir)
     .filter((filename) => /^\d{14}_.*\.sql$/.test(filename))
     .sort();
-  if (migrationFilesOnDisk.length !== 34) {
+  if (migrationFilesOnDisk.length !== 35) {
     throw new Error(
-      `Expected 34 chronological migration files, found ${migrationFilesOnDisk.length}.`,
+      `Expected 35 chronological migration files, found ${migrationFilesOnDisk.length}.`,
     );
   }
   if (!migrationFilesOnDisk.includes('20261212100000_harden_public_contractor_directory.sql')) {
@@ -381,6 +453,9 @@ async function executeMigrationCycle(cycleNumber) {
   }
   if (!migrationFilesOnDisk.includes('20261212180000_fix_published_package_discovery.sql')) {
     throw new Error('Required published-package discovery migration is missing.');
+  }
+  if (!migrationFilesOnDisk.includes('20261216180000_restore_safe_contractor_profile_rpcs.sql')) {
+    throw new Error('Required contractor profile RPC migration is missing.');
   }
   console.log(`[MIGRATION RUN #${cycleNumber}] Migration inventory: ${migrationFilesOnDisk.length} SQL files`);
 
@@ -439,8 +514,9 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261212090000_admin_dashboard_metrics_and_report_duplicates.sql');
     await runMigrationFile(client, '20261212100000_harden_public_contractor_directory.sql');
     await runMigrationFile(client, '20261212180000_fix_published_package_discovery.sql');
+    await runMigrationFile(client, '20261216180000_restore_safe_contractor_profile_rpcs.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 34 forward migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 35 forward migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -610,7 +686,8 @@ async function runRealSecurityTests() {
       'public.resolve_admin_report(uuid, text, text)',
       'public.admin_list_users(text, text, text, integer, integer)',
       'public.admin_get_user_by_id(uuid)',
-      'public.admin_get_dashboard_metrics()'
+      'public.admin_get_dashboard_metrics()',
+      'public.update_my_contractor_profile(text, text, integer, text[])'
     ];
 
     for (const fn of sensitiveFunctions) {
@@ -629,6 +706,7 @@ async function runRealSecurityTests() {
 
     const privateProfileFunctions = [
       'public.get_my_contractor_profile()',
+      'public.update_my_contractor_profile(text, text, integer, text[])',
       'public.admin_get_pending_verifications()',
       'public.admin_get_user_by_id(uuid)',
       'public.admin_list_users(text, text, text, integer, integer)',
@@ -670,7 +748,23 @@ async function runRealSecurityTests() {
     // Public lookup function MUST be executable by anon and authenticated
     const pubResAnon = await client.query(`SELECT has_function_privilege('anon', 'public.get_public_contractor_profile(uuid)', 'EXECUTE') as can_exec;`);
     const pubResAuth = await client.query(`SELECT has_function_privilege('authenticated', 'public.get_public_contractor_profile(uuid)', 'EXECUTE') as can_exec;`);
-    if (pubResAnon.rows[0].can_exec !== true || pubResAuth.rows[0].can_exec !== true) {
+    const pubResService = await client.query(`SELECT has_function_privilege('service_role', 'public.get_public_contractor_profile(uuid)', 'EXECUTE') as can_exec;`);
+    const pubResPublic = await client.query(`
+      SELECT EXISTS (
+        SELECT 1
+        FROM pg_catalog.pg_proc AS procedure
+        CROSS JOIN LATERAL pg_catalog.aclexplode(
+          COALESCE(procedure.proacl, pg_catalog.acldefault('f', procedure.proowner))
+        ) AS privilege
+        WHERE procedure.oid = 'public.get_public_contractor_profile(uuid)'::regprocedure
+          AND privilege.grantee = 0
+          AND privilege.privilege_type = 'EXECUTE'
+      ) AS can_exec;
+    `);
+    if (pubResAnon.rows[0].can_exec !== true
+      || pubResAuth.rows[0].can_exec !== true
+      || pubResService.rows[0].can_exec !== false
+      || pubResPublic.rows[0].can_exec) {
       throw new Error('Public contractor profile function must be executable by anon and authenticated');
     }
   });
@@ -996,7 +1090,8 @@ async function runRealSecurityTests() {
         'public.decide_change_request(uuid,text,text)'::regprocedure,
         'public.admin_verify_contractor(uuid,text,text)'::regprocedure,
         'public.update_milestone_status(uuid,text,text)'::regprocedure,
-        'public.cancel_project(uuid)'::regprocedure
+        'public.cancel_project(uuid)'::regprocedure,
+        'public.update_my_contractor_profile(text,text,integer,text[])'::regprocedure
       );
     `);
     for (const row of hardenedBusinessFunctions.rows) {
@@ -1072,7 +1167,7 @@ async function runRealSecurityTests() {
     }
     const columns = [
       ['profiles', 'role', 'UPDATE', false], ['profiles', 'full_name', 'UPDATE', true],
-      ['contractor_profiles', 'verification_status', 'UPDATE', false], ['contractor_profiles', 'business_name', 'UPDATE', true],
+      ['contractor_profiles', 'verification_status', 'UPDATE', false], ['contractor_profiles', 'business_name', 'UPDATE', false],
       ['contractor_profiles', 'business_name', 'SELECT', true], ['contractor_profiles', 'verification_status', 'SELECT', true],
       ['contractor_profiles', 'verification_notes', 'SELECT', false], ['contractor_profiles', 'verified_at', 'SELECT', false],
       ['contractor_profiles', 'verified_by', 'SELECT', false],
@@ -1644,24 +1739,33 @@ async function runRealSecurityTests() {
     const cancelledProjectId = 'a1111111-1111-1111-1111-111111111922';
     const alternateDraftProjectId = 'a1111111-1111-1111-1111-111111111935';
     const projectOwner = await client.query(`
-      SELECT owner_role.rolname
+      SELECT owner_role.rolname,
+        owner_role.oid = (SELECT session_role.oid
+          FROM pg_catalog.pg_roles AS session_role
+          WHERE session_role.rolname = session_user) AS is_session_owner
       FROM pg_catalog.pg_class AS relation
       JOIN pg_catalog.pg_roles AS owner_role ON owner_role.oid = relation.relowner
       WHERE relation.oid = 'public.projects'::pg_catalog.regclass;
     `);
-    if (projectOwner.rows[0]?.rolname !== 'postgres') {
-      throw new Error('The isolated migration runner is expected to own projects as postgres');
+    if (!projectOwner.rows[0]
+      || !projectOwner.rows[0].is_session_owner
+      || ['anon', 'authenticated', 'service_role', 'authenticator'].includes(projectOwner.rows[0].rolname)) {
+      throw new Error('The isolated migration session must own projects, not an API role');
     }
     const ownerMembership = await client.query(`
       SELECT pg_has_role('authenticated'::name, $1::name, 'USAGE') AS auth_owner_usage,
+        pg_has_role('anon'::name, $1::name, 'USAGE') AS anon_owner_usage,
         pg_has_role('service_role'::name, $1::name, 'USAGE') AS service_owner_usage,
         pg_has_role('authenticator'::name, $1::name, 'SET') AS authenticator_owner_set,
+        pg_has_role('anon'::name, $1::name, 'SET') AS anon_owner_set,
         pg_has_role('authenticated'::name, $1::name, 'SET') AS auth_owner_set,
         pg_has_role('service_role'::name, $1::name, 'SET') AS service_owner_set;
     `, [projectOwner.rows[0].rolname]);
     if (ownerMembership.rows[0]?.auth_owner_usage
+      || ownerMembership.rows[0]?.anon_owner_usage
       || ownerMembership.rows[0]?.service_owner_usage
       || ownerMembership.rows[0]?.authenticator_owner_set
+      || ownerMembership.rows[0]?.anon_owner_set
       || ownerMembership.rows[0]?.auth_owner_set
       || ownerMembership.rows[0]?.service_owner_set) {
       throw new Error('An API role inherits the projects-table owner role');
@@ -1774,7 +1878,7 @@ async function runRealSecurityTests() {
 
       let ownerRoleImpersonationDenied = false;
       try {
-        await asUser(null, 'authenticated', () => apiClient.query('SET ROLE postgres;'), apiClient);
+        await asUser(null, 'authenticated', () => apiClient.query(`SET ROLE ${TEST_DB_USER};`), apiClient);
       } catch (err) { ownerRoleImpersonationDenied = err.code === '42501'; }
       if (!ownerRoleImpersonationDenied) {
         throw new Error('An authenticator-backed API role impersonated the projects-table owner');
@@ -1861,7 +1965,7 @@ async function runRealSecurityTests() {
       throw new Error('A denied API package insert was persisted');
     }
 
-    const ownerPublishedInsert = await asUser(null, 'postgres', () => client.query(`
+    const ownerPublishedInsert = await asUser(null, TEST_DB_USER, () => client.query(`
       INSERT INTO public.project_packages (
         project_id, title, category, description, scope_of_work, status
       ) VALUES ($1, 'Trusted owner seed package', 'masonry', 'Test', 'Test', 'draft')
@@ -4050,11 +4154,14 @@ async function runRealSecurityTests() {
     }
   });
 
-  await test('Contractor Profile RLS: profile edits stay owner-scoped and verification stays admin-controlled', async () => {
-    const unrelatedUpdate = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
-      `UPDATE public.contractor_profiles SET business_name = 'Unauthorized edit' WHERE id = '${CONTRACTOR3_APPROVED}' RETURNING id;`
-    ));
-    if (unrelatedUpdate.rows.length !== 0) throw new Error('Contractor updated another contractor profile');
+  await test('Contractor Profile RLS: direct writes are denied and validated RPC edits remain self-scoped', async () => {
+    let directEditDenied = false;
+    try {
+      await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+        `UPDATE public.contractor_profiles SET business_name = 'Direct write bypass' WHERE id = '${CONTRACTOR2_PENDING}';`
+      ));
+    } catch (err) { directEditDenied = err.code === '42501'; }
+    if (!directEditDenied) throw new Error('Authenticated contractor directly updated a protected profile table');
 
     let verificationUpdateDenied = false;
     try {
@@ -4063,6 +4170,55 @@ async function runRealSecurityTests() {
       ));
     } catch (err) { verificationUpdateDenied = err.code === '42501'; }
     if (!verificationUpdateDenied) throw new Error('Contractor changed their admin-controlled verification status');
+
+    let nonContractorDenied = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
+        `SELECT public.update_my_contractor_profile('Not a contractor', '', 0, ARRAY['masonry']);`
+      ));
+    } catch (err) { nonContractorDenied = err.code === '42501'; }
+    if (!nonContractorDenied) throw new Error('A non-contractor updated a contractor profile');
+
+    let invalidProfileDenied = false;
+    try {
+      await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+        `SELECT public.update_my_contractor_profile('X', '', 81, ARRAY['invalid']);`
+      ));
+    } catch (err) { invalidProfileDenied = err.code === '22023'; }
+    if (!invalidProfileDenied) throw new Error('The contractor profile RPC accepted invalid editable fields');
+
+    const updated = await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(`
+      SELECT public.update_my_contractor_profile(
+        $1, $2, $3, $4::text[]
+      ) AS profile;
+    `, [
+      'Updated Pending Contractor',
+      'Updated through the owner-scoped RPC.',
+      7,
+      ['masonry'],
+    ]));
+    const profile = updated.rows[0]?.profile;
+    if (profile?.id !== CONTRACTOR2_PENDING
+      || profile.business_name !== 'Updated Pending Contractor'
+      || profile.bio !== 'Updated through the owner-scoped RPC.'
+      || profile.years_of_experience !== 7
+      || JSON.stringify(profile.specializations) !== JSON.stringify(['masonry'])
+      || Object.prototype.hasOwnProperty.call(profile, 'verification_status')
+      || Object.prototype.hasOwnProperty.call(profile, 'verification_notes')) {
+      throw new Error('The contractor profile RPC returned unexpected data or exposed protected fields');
+    }
+
+    const persistedProfile = await client.query(`
+      SELECT business_name, bio, years_of_experience, specializations,
+        verification_status, verification_notes
+      FROM public.contractor_profiles
+      WHERE id = $1;
+    `, [CONTRACTOR2_PENDING]);
+    if (persistedProfile.rows[0]?.business_name !== 'Updated Pending Contractor'
+      || persistedProfile.rows[0]?.verification_status !== 'pending'
+      || persistedProfile.rows[0]?.verification_notes !== null) {
+      throw new Error('The RPC changed protected verification data or failed to save the owner profile');
+    }
 
     const pending = await client.query(
       `SELECT verification_status FROM public.contractor_profiles WHERE id = '${CONTRACTOR2_PENDING}';`
@@ -4084,6 +4240,29 @@ async function runRealSecurityTests() {
     const hasSecDefiner = reloptions.some(opt => opt === 'security_invoker=false' || opt === 'security_invoker=off');
     if (!hasSecDefiner) {
       throw new Error(`Expected security_invoker=false on contractor_public_directory, found: ${JSON.stringify(reloptions)}`);
+    }
+  });
+
+  await test('Public Contractor Profile RPC: invoker wrapper returns only approved directory fields', async () => {
+    const approved = await asUser(null, 'anon', () => client.query(
+      'SELECT public.get_public_contractor_profile($1) AS profile;',
+      [CONTRACTOR1_APPROVED]
+    ));
+    const profile = approved.rows[0]?.profile;
+    const expectedFields = [
+      'id', 'business_name', 'bio', 'specializations',
+      'years_of_experience', 'portfolio_items', 'city', 'avatar_url',
+    ];
+    if (!profile || Object.keys(profile).sort().join(',') !== expectedFields.sort().join(',')) {
+      throw new Error('The public contractor lookup returned an unexpected or unsafe field projection');
+    }
+
+    const pending = await asUser(null, 'anon', () => client.query(
+      'SELECT public.get_public_contractor_profile($1) AS profile;',
+      [CONTRACTOR2_PENDING]
+    ));
+    if (pending.rows[0]?.profile !== null) {
+      throw new Error('The public contractor lookup exposed a non-approved profile');
     }
   });
 
@@ -6235,18 +6414,38 @@ async function main() {
   console.log('BuildMatch Real PostgreSQL Migration & Security Integration Suite');
   console.log('======================================================================');
 
+  assertNoExternalDataDirectory();
   const pgBin = detectPostgresBin();
   console.log('[PostgreSQL Runner] Detected PostgreSQL Binary Dir:', pgBin);
-  console.log('[PostgreSQL Runner] Test Data Directory:', TEST_DATA_DIR);
-  console.log('[PostgreSQL Runner] Test Port:', TEST_PORT);
 
-  ensureTestClusterInitialized(pgBin);
+  const postgresName = process.platform === 'win32' ? 'postgres.exe' : 'postgres';
+  const binaryVersion = execFileSync(path.join(pgBin, postgresName), ['--version'], {
+    encoding: 'utf8',
+  }).trim();
+  if (!/\(PostgreSQL\)\s+17\.12(?:\s|$)/.test(binaryVersion)) {
+    throw new Error(`Unsupported PostgreSQL binary: ${binaryVersion}. PostgreSQL 17.12 is required.`);
+  }
 
-  let pgProcess = null;
+  await assertPortAvailable(TEST_PORT);
+  TEST_CLUSTER = createOwnedTestCluster({ forbiddenPaths: [projectRoot] });
+  TEST_DATA_DIR = TEST_CLUSTER.dataDirectory;
+  const databaseNames = [
+    createUniqueDatabaseName(TEST_CLUSTER.runId, 1),
+    createUniqueDatabaseName(TEST_CLUSTER.runId, 2),
+  ];
+  console.log('[PostgreSQL Runner] Owned temporary cluster:', TEST_CLUSTER.rootDirectory);
+  console.log('[PostgreSQL Runner] Test data directory:', TEST_DATA_DIR);
+  console.log('[PostgreSQL Runner] Test port:', TEST_PORT);
+
   const startTime = Date.now();
+  await runWithCleanup(async () => {
+    ensureTestClusterInitialized(pgBin, TEST_CLUSTER);
+    TEST_SERVER_PROCESS = await ensureServerRunning(
+      pgBin,
+      TEST_CLUSTER,
+      (server) => { TEST_SERVER_PROCESS = server; }
+    );
 
-  try {
-    pgProcess = await ensureServerRunning(pgBin);
     const verificationClient = new Client({
       host: '127.0.0.1',
       port: TEST_PORT,
@@ -6266,11 +6465,11 @@ async function main() {
     }
     console.log(`[PostgreSQL Runner] Verified PostgreSQL version: ${versionResult.rows[0].version}`);
 
-    // Run a fresh migration cycle and its complete security suite.
+    DB_NAME = databaseNames[0];
     await executeMigrationCycle(1);
     const firstSecurityResults = await runRealSecurityTests();
 
-    // Run Migration Cycle 2 (Repeatability / Idempotence Verification from zero)
+    DB_NAME = databaseNames[1];
     await executeMigrationCycle(2);
     const secondSecurityResults = await runRealSecurityTests();
 
@@ -6279,19 +6478,20 @@ async function main() {
     console.log(`\n======================================================================`);
     console.log(`ALL 2 MIGRATION RUNS AND 2 FULL SECURITY SUITES (${totalTests} TESTS) PASSED (${totalSeconds}s)`);
     console.log(`======================================================================\n`);
-  } finally {
-    if (pgProcess) {
-      console.log('[PostgreSQL Runner] Terminating spawned test PostgreSQL process...');
-      pgProcess.kill();
-      await sleep(500);
-    }
-    if (!process.env.PG_DATA_DIR
-      && TEST_DATA_DIR.startsWith(os.tmpdir())
-      && fs.existsSync(TEST_DATA_DIR)) {
-      fs.rmSync(TEST_DATA_DIR, { recursive: true, force: true });
-      console.log(`[PostgreSQL Runner] Removed temporary cluster: ${TEST_DATA_DIR}`);
-    }
-  }
+  }, async () => {
+    await cleanupOwnedTestCluster(TEST_CLUSTER, { server: TEST_SERVER_PROCESS });
+    TEST_SERVER_PROCESS = null;
+    TEST_CLUSTER = null;
+    TEST_DATA_DIR = null;
+    DB_NAME = null;
+  }, {
+    preserveOnError: true,
+    onPreserve: () => {
+      console.error(
+        `[PostgreSQL Runner] Preserving the owned cluster and server for failure diagnosis: ${TEST_CLUSTER.rootDirectory}`
+      );
+    },
+  });
 }
 
 main().catch((err) => {

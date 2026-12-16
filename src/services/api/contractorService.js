@@ -99,13 +99,12 @@ export const contractorService = {
     }
 
     const editableFields = contractorProfileSchema.parse(profileData);
-    const { data, error } = await supabase
-      .from('contractor_profiles')
-      .update(editableFields)
-      .eq('id', user.id)
-      .select('id, business_name, bio, specializations, years_of_experience, portfolio_items')
-      .single();
-
+    const { data, error } = await supabase.rpc('update_my_contractor_profile', {
+      p_business_name: editableFields.business_name,
+      p_bio: editableFields.bio,
+      p_years_of_experience: editableFields.years_of_experience,
+      p_specializations: editableFields.specializations,
+    });
     if (error) throw error;
     return data;
   },

@@ -2,13 +2,13 @@
 
 ## Current status
 
-The project uses React 18, Vite 5, Supabase JS, PostgreSQL, and Supabase Storage. The repository contains 34 migration files. Earlier hosted read-only snapshots are historical and do not establish the current hosted migration state. Do not run remote migration or deployment commands from this guide.
+The project uses React 18, Vite 5, Supabase JS, PostgreSQL, and Supabase Storage. The repository contains 35 migration files. Earlier hosted read-only snapshots are historical and do not establish the current hosted migration state. Do not run remote migration or deployment commands from this guide.
 
 ## Requirements
 
 - Node.js 20 LTS and npm 10+
 - Git
-- PostgreSQL 17 binaries for the isolated database test runner; set `PG_BIN` to the local PostgreSQL `bin` directory if it is not on `PATH`
+- PostgreSQL 17.12 binaries for the isolated database test runner; set `PG_BIN` to the local PostgreSQL 17.12 `bin` directory if automatic detection does not select it
 - Supabase project URL and publishable/legacy anon key supplied securely by the project leader
 
 ## Install and run
@@ -39,7 +39,15 @@ npm run build
 npm run test:db
 ```
 
-`npm run test:db` creates and drops only the `buildmatch_real_test` database inside the configured local test cluster (`.pgdata_test` by default, port 5433). It verifies PostgreSQL's reported data directory before it drops anything and refuses another cluster. Never point `PG_PORT` or `PG_DATA_DIR` at a shared or remote database. Unit tests/build do not prove remote Auth, RLS, Storage, or email delivery behavior.
+On Windows PowerShell, install PostgreSQL 17.12, then run:
+
+```powershell
+$env:PG_BIN = 'C:\Program Files\PostgreSQL\17\bin'
+$env:PG_PORT = '55433'
+npm run test:db
+```
+
+`PG_BIN` is supported only when it selects PostgreSQL 17.12. `PG_PORT` is optional, must be an integer from 1 to 65535, and must be free on loopback; conflicts are rejected without contacting or stopping the listener. `PG_DATA_DIR` is always rejected. The runner creates a new, marked temporary cluster with a random test-only database superuser password and unique database names for each run; it never drops an existing database. After success, it stops/removes resources only after validating the run marker, canonical paths, and owned PostgreSQL process identity. If it cannot prove ownership, it reports the cleanup failure and leaves the directory/process untouched. If a migration or database assertion fails, the owned cluster and server are preserved for diagnosis. Unit tests/build do not prove remote Auth, RLS, Storage, or email delivery behavior.
 
 ## Database change boundary
 

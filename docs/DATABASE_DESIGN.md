@@ -22,7 +22,7 @@ This document summarizes the PostgreSQL entities, relationships, constraints, mi
 
 ## Database platform
 
-BuildMatch uses PostgreSQL through Supabase. Schema definitions are versioned in `supabase/migrations/`. The repository contains 34 migration files. Storage metadata is referenced through file-path fields and Supabase Storage buckets.
+BuildMatch uses PostgreSQL through Supabase. Schema definitions are versioned in `supabase/migrations/`. The repository contains 35 migration files. Storage metadata is referenced through file-path fields and Supabase Storage buckets.
 
 ## Core entities
 

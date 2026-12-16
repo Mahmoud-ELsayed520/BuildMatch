@@ -38,7 +38,7 @@ npm run build
 npm run test:db
 ```
 
-`npm run test:db` requires a compatible PostgreSQL 17.12 environment. It must be run only against the isolated local test cluster. PostgreSQL 18.6 and frontend tests do not establish PostgreSQL 17 compatibility or hosted database acceptance.
+`npm run test:db` requires PostgreSQL 17.12. It creates a uniquely named temporary cluster with an ownership marker and a unique database for each migration cycle. `PG_DATA_DIR` is rejected; `PG_BIN` may select the local 17.12 binaries, and `PG_PORT` may select a valid free loopback port (55433 by default). An occupied port is refused without contacting or stopping its listener. After success, cleanup stops and removes only resources whose marker, canonical path, and process identity are verified; if ownership is uncertain, it leaves them untouched. If a database assertion fails, the owned cluster and server are preserved for diagnosis. PostgreSQL 18.6 and frontend tests do not establish PostgreSQL 17 compatibility or hosted database acceptance.
 
 ## Documentation
 

@@ -24,11 +24,7 @@ describe('contractorService.updateMyProfile', () => {
 
   it('validates and updates only editable fields for the authenticated contractor', async () => {
     const row = { id: 'contractor-1', business_name: 'Build Co' };
-    const single = vi.fn().mockResolvedValue({ data: row, error: null });
-    const select = vi.fn(() => ({ single }));
-    const eq = vi.fn(() => ({ select }));
-    const update = vi.fn(() => ({ eq }));
-    supabase.from.mockReturnValue({ update });
+    supabase.rpc.mockResolvedValue({ data: row, error: null });
 
     await expect(contractorService.updateMyProfile('contractor-1', {
       business_name: ' Build Co ',
@@ -40,17 +36,13 @@ describe('contractorService.updateMyProfile', () => {
       verification_notes: 'self approved',
     })).resolves.toEqual(row);
 
-    expect(supabase.from).toHaveBeenCalledWith('contractor_profiles');
-    expect(update).toHaveBeenCalledWith({
-      business_name: 'Build Co',
-      bio: 'Residential construction contractor.',
-      years_of_experience: 12,
-      specializations: ['masonry'],
+    expect(supabase.rpc).toHaveBeenCalledWith('update_my_contractor_profile', {
+      p_business_name: 'Build Co',
+      p_bio: 'Residential construction contractor.',
+      p_years_of_experience: 12,
+      p_specializations: ['masonry'],
     });
-    expect(select).toHaveBeenCalledWith(
-      'id, business_name, bio, specializations, years_of_experience, portfolio_items',
-    );
-    expect(eq).toHaveBeenCalledWith('id', 'contractor-1');
+    expect(supabase.from).not.toHaveBeenCalled();
   });
 
   it('rejects updates targeting another authenticated user before querying rows', async () => {
@@ -62,6 +54,7 @@ describe('contractorService.updateMyProfile', () => {
     })).rejects.toMatchObject({ code: '42501' });
 
     expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it('rejects invalid profile fields before sending an update', async () => {
@@ -74,6 +67,7 @@ describe('contractorService.updateMyProfile', () => {
     })).rejects.toMatchObject({ name: 'ZodError' });
 
     expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 
   it('rejects when there is no authenticated user', async () => {
@@ -82,6 +76,7 @@ describe('contractorService.updateMyProfile', () => {
     await expect(contractorService.updateMyProfile('contractor-1', {}))
       .rejects.toMatchObject({ code: 'AUTH_REQUIRED' });
     expect(supabase.from).not.toHaveBeenCalled();
+    expect(supabase.rpc).not.toHaveBeenCalled();
   });
 });
 

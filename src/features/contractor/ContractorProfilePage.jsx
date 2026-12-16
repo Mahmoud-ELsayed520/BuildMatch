@@ -52,7 +52,7 @@ export function ContractorProfilePage() {
     loadContractorData();
   }, [loadContractorData]);
 
-  // The service validates editable fields and relies on the authenticated row policy.
+  // The service validates editable fields before calling the owner-scoped RPC.
   const handleSaveProfile = async (values) => {
     setSaveError('');
     try {
