@@ -443,9 +443,9 @@ async function executeMigrationCycle(cycleNumber) {
   const migrationFilesOnDisk = fs.readdirSync(migrationsDir)
     .filter((filename) => /^\d{14}_.*\.sql$/.test(filename))
     .sort();
-  if (migrationFilesOnDisk.length !== 35) {
+  if (migrationFilesOnDisk.length !== 38) {
     throw new Error(
-      `Expected 35 chronological migration files, found ${migrationFilesOnDisk.length}.`,
+      `Expected 38 chronological migration files, found ${migrationFilesOnDisk.length}.`,
     );
   }
   if (!migrationFilesOnDisk.includes('20261212100000_harden_public_contractor_directory.sql')) {
@@ -456,6 +456,15 @@ async function executeMigrationCycle(cycleNumber) {
   }
   if (!migrationFilesOnDisk.includes('20261216180000_restore_safe_contractor_profile_rpcs.sql')) {
     throw new Error('Required contractor profile RPC migration is missing.');
+  }
+  if (!migrationFilesOnDisk.includes('20261216190000_limit_contractor_self_profile_fields.sql')) {
+    throw new Error('Required contractor self-profile privacy migration is missing.');
+  }
+  if (!migrationFilesOnDisk.includes('20261216200000_secure_contractor_directory_view.sql')) {
+    throw new Error('Required invoker-secured contractor directory migration is missing.');
+  }
+  if (!migrationFilesOnDisk.includes('20261216210000_restrict_private_contractor_profile_helper.sql')) {
+    throw new Error('Required private contractor helper privilege migration is missing.');
   }
   console.log(`[MIGRATION RUN #${cycleNumber}] Migration inventory: ${migrationFilesOnDisk.length} SQL files`);
 
@@ -515,8 +524,11 @@ async function executeMigrationCycle(cycleNumber) {
     await runMigrationFile(client, '20261212100000_harden_public_contractor_directory.sql');
     await runMigrationFile(client, '20261212180000_fix_published_package_discovery.sql');
     await runMigrationFile(client, '20261216180000_restore_safe_contractor_profile_rpcs.sql');
+    await runMigrationFile(client, '20261216190000_limit_contractor_self_profile_fields.sql');
+    await runMigrationFile(client, '20261216200000_secure_contractor_directory_view.sql');
+    await runMigrationFile(client, '20261216210000_restrict_private_contractor_profile_helper.sql');
     await runSeedFile(client);
-    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All 35 forward migrations and seed applied with ZERO skipped statements!`);
+    console.log(`\n✓ [MIGRATION RUN #${cycleNumber} SUCCESS]: All ${migrationFilesOnDisk.length} forward migrations and seed applied with ZERO skipped statements!`);
   } finally {
     await client.end();
   }
@@ -582,6 +594,8 @@ async function runRealSecurityTests() {
   const CONTRACTOR1_APPROVED = '00000000-0000-0000-0000-000000000003';
   const CONTRACTOR2_PENDING = '00000000-0000-0000-0000-000000000004';
   const CONTRACTOR3_APPROVED = '00000000-0000-0000-0000-000000000005';
+  const CONTRACTOR4_REJECTED = '00000000-0000-0000-0000-000000000006';
+  const CONTRACTOR5_NO_PROFILE = '00000000-0000-0000-0000-000000000007';
   const STRANGER_ID = '00000000-0000-0000-0000-000000000099';
 
   const PROJECT_ID = '11111111-1111-1111-1111-111111111111';
@@ -617,6 +631,31 @@ async function runRealSecurityTests() {
     INSERT INTO public.contractor_profiles (id, business_name, bio, specializations, years_of_experience, verification_status)
     VALUES ('${CONTRACTOR3_APPROVED}', 'شركة التعمير الهندسية', 'مقاولات عامة', ARRAY['concrete_skeleton'], 10, 'approved')
     ON CONFLICT (id) DO UPDATE SET verification_status = 'approved';
+  `);
+  await client.query(`
+    INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
+      ('${CONTRACTOR4_REJECTED}', 'contractor4@buildmatch.local', '{"role":"contractor","full_name":"Contractor Four"}'),
+      ('${CONTRACTOR5_NO_PROFILE}', 'contractor5@buildmatch.local', '{"role":"landowner","full_name":"Contractor Five"}')
+    ON CONFLICT DO NOTHING;
+    INSERT INTO public.profiles (id, role, full_name, phone, city) VALUES
+      ('${CONTRACTOR4_REJECTED}', 'contractor', 'Contractor Four', '+201000000006', 'Cairo'),
+      ('${CONTRACTOR5_NO_PROFILE}', 'landowner', 'Contractor Five', '+201000000007', 'Cairo')
+    ON CONFLICT DO NOTHING;
+    INSERT INTO public.contractor_profiles (
+      id, business_name, bio, specializations, years_of_experience,
+      verification_status, verification_notes
+    ) VALUES (
+      '${CONTRACTOR4_REJECTED}', 'Rejected Contractor', 'Security fixture',
+      ARRAY['masonry'], 5, 'rejected', 'Rejected fixture reason'
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      verification_status = 'rejected',
+      verification_notes = 'Rejected fixture reason';
+    UPDATE public.profiles
+    SET role = 'contractor'
+    WHERE id = '${CONTRACTOR5_NO_PROFILE}';
+    DELETE FROM public.contractor_profiles
+    WHERE id = '${CONTRACTOR5_NO_PROFILE}';
   `);
 
   await test('Auth Profiles: Signup trigger creates supported profiles without granting admin self-registration', async () => {
@@ -766,6 +805,259 @@ async function runRealSecurityTests() {
       || pubResService.rows[0].can_exec !== false
       || pubResPublic.rows[0].can_exec) {
       throw new Error('Public contractor profile function must be executable by anon and authenticated');
+    }
+  });
+
+  await test('Contractor profile RPC chain: private helper is owner-only and wrapper executes under authenticated', async () => {
+    const { rows: functionRows } = await client.query(`
+      SELECT namespace.nspname || '.' || procedure.proname AS function_name,
+        procedure.prosecdef,
+        procedure.proconfig,
+        procedure.proacl::text AS proacl,
+        pg_catalog.pg_get_userbyid(procedure.proowner) AS owner,
+        pg_catalog.has_function_privilege('anon', procedure.oid, 'EXECUTE') AS anon_execute,
+        pg_catalog.has_function_privilege('authenticated', procedure.oid, 'EXECUTE') AS authenticated_execute,
+        pg_catalog.has_function_privilege('service_role', procedure.oid, 'EXECUTE') AS service_execute,
+        pg_catalog.has_function_privilege(pg_catalog.pg_get_userbyid(procedure.proowner), procedure.oid, 'EXECUTE') AS owner_execute,
+        EXISTS (
+          SELECT 1
+          FROM pg_catalog.aclexplode(
+            COALESCE(procedure.proacl, pg_catalog.acldefault('f', procedure.proowner))
+          ) AS privilege
+          WHERE privilege.grantee = 0 AND privilege.privilege_type = 'EXECUTE'
+        ) AS public_acl_execute
+      FROM pg_catalog.pg_proc AS procedure
+      JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = procedure.pronamespace
+      WHERE procedure.oid IN (
+        'public.get_public_contractor_profile(uuid)'::regprocedure,
+        'private.get_public_contractor_profile(uuid)'::regprocedure
+      );
+    `);
+    const publicFunction = functionRows.find((row) => row.function_name === 'public.get_public_contractor_profile');
+    const privateFunction = functionRows.find((row) => row.function_name === 'private.get_public_contractor_profile');
+    if (!publicFunction || !privateFunction) {
+      throw new Error(`Missing contractor profile functions: ${JSON.stringify(functionRows)}`);
+    }
+
+    const apiRoles = ['anon', 'authenticated', 'service_role'];
+    if (!publicFunction.prosecdef
+      || !publicFunction.proconfig?.includes('search_path=pg_catalog')
+      || publicFunction.owner !== privateFunction.owner
+      || apiRoles.includes(publicFunction.owner)
+      || publicFunction.public_acl_execute
+      || !publicFunction.anon_execute
+      || !publicFunction.authenticated_execute
+      || publicFunction.service_execute
+      || !publicFunction.owner_execute) {
+      throw new Error(`Unexpected public contractor wrapper privileges: ${JSON.stringify(publicFunction)}`);
+    }
+    if (!privateFunction.prosecdef
+      || !privateFunction.proconfig?.includes('search_path=pg_catalog')
+      || privateFunction.public_acl_execute
+      || privateFunction.anon_execute
+      || privateFunction.authenticated_execute
+      || privateFunction.service_execute
+      || !privateFunction.owner_execute) {
+      throw new Error(`Unexpected private contractor helper privileges: ${JSON.stringify(privateFunction)}`);
+    }
+
+    const { rows: schemaRows } = await client.query(`
+      SELECT pg_catalog.has_schema_privilege('authenticated', 'private', 'USAGE') AS authenticated_usage,
+        pg_catalog.has_schema_privilege('anon', 'private', 'USAGE') AS anon_usage,
+        pg_catalog.has_schema_privilege($1::name, 'private', 'USAGE') AS owner_usage,
+        pg_catalog.has_function_privilege($1::name, 'private.get_public_contractor_profile(uuid)', 'EXECUTE') AS owner_execute
+      FROM pg_catalog.pg_roles
+      WHERE rolname = $1;
+    `, [privateFunction.owner]);
+    if (schemaRows.length !== 1
+      || !schemaRows[0].authenticated_usage
+      || !schemaRows[0].anon_usage
+      || !schemaRows[0].owner_usage
+      || !schemaRows[0].owner_execute) {
+      throw new Error(`Unexpected private schema/helper access: ${JSON.stringify(schemaRows[0])}`);
+    }
+
+    const requiredDirectoryColumns = [
+      'id',
+      'business_name',
+      'bio',
+      'specializations',
+      'years_of_experience',
+      'portfolio_items',
+      'verification_status',
+    ];
+    for (const column of requiredDirectoryColumns) {
+      const { rows } = await client.query(
+        `SELECT pg_catalog.has_column_privilege('authenticated', 'public.contractor_profiles', '${column}', 'SELECT') AS allowed;`
+      );
+      if (!rows[0].allowed) {
+        throw new Error(`authenticated lacks required directory column privilege: contractor_profiles.${column}`);
+      }
+    }
+    const { rows: tableGrantRows } = await client.query(`
+      SELECT pg_catalog.has_table_privilege('authenticated', 'public.contractor_profiles', 'SELECT') AS table_select;
+    `);
+    if (tableGrantRows[0].table_select) {
+      throw new Error('Authenticated has an unnecessary table-wide SELECT grant on contractor_profiles');
+    }
+
+    console.log(`[Contractor profile RPC catalog] ${JSON.stringify(functionRows)}`);
+    console.log(`[Contractor profile schema privileges] ${JSON.stringify(schemaRows[0])}`);
+
+    const authClient = new Client({
+      host: '127.0.0.1',
+      port: TEST_PORT,
+      user: 'authenticator',
+      database: DB_NAME,
+    });
+    let connected = false;
+    try {
+      await authClient.connect();
+      connected = true;
+
+      const authResult = await asUser(LANDOWNER_ID, 'authenticated', async () => {
+        const identity = await authClient.query(`
+          SELECT current_user AS current_user,
+            session_user AS session_user,
+            auth.uid() AS auth_uid,
+            COALESCE(
+              (SELECT role.rolsuper FROM pg_catalog.pg_roles AS role WHERE role.rolname = session_user),
+              true
+            ) AS session_is_superuser;
+        `);
+        const approved = await authClient.query(
+          'SELECT public.get_public_contractor_profile($1) AS profile;',
+          [CONTRACTOR1_APPROVED]
+        );
+        const pending = await authClient.query(
+          'SELECT public.get_public_contractor_profile($1) AS profile;',
+          [CONTRACTOR2_PENDING]
+        );
+        const rejected = await authClient.query(
+          'SELECT public.get_public_contractor_profile($1) AS profile;',
+          [CONTRACTOR4_REJECTED]
+        );
+        const directory = await authClient.query(
+          'SELECT * FROM public.contractor_public_directory ORDER BY id;'
+        );
+        return { identity: identity.rows[0], approved, pending, rejected, directory };
+      }, authClient);
+
+      const expectedFields = [
+        'id',
+        'business_name',
+        'bio',
+        'specializations',
+        'years_of_experience',
+        'portfolio_items',
+        'city',
+        'avatar_url',
+      ];
+      const identity = authResult.identity;
+      if (identity.current_user !== 'authenticated'
+        || identity.session_user !== 'authenticator'
+        || identity.auth_uid !== LANDOWNER_ID
+        || identity.session_is_superuser) {
+        throw new Error(`Authenticated query used an unexpected database identity: ${JSON.stringify(identity)}`);
+      }
+      const approvedProfile = authResult.approved.rows[0]?.profile;
+      if (!approvedProfile
+        || Object.keys(approvedProfile).sort().join(',') !== expectedFields.slice().sort().join(',')
+        || authResult.pending.rows[0]?.profile !== null
+        || authResult.rejected.rows[0]?.profile !== null) {
+        throw new Error('Authenticated public wrapper returned missing, unapproved, or unsafe profile data');
+      }
+      if (!authResult.directory.rows.some((row) => row.id === CONTRACTOR1_APPROVED)
+        || authResult.directory.rows.some((row) =>
+          row.id === CONTRACTOR2_PENDING || row.id === CONTRACTOR4_REJECTED)
+        || authResult.directory.rows.some((row) =>
+          Object.keys(row).sort().join(',') !== expectedFields.slice().sort().join(','))) {
+        throw new Error('Authenticated directory query returned unexpected rows or fields');
+      }
+      console.log(`[Contractor profile RPC authenticated result] ${JSON.stringify({
+        identity,
+        approved_profile_fields: Object.keys(approvedProfile).sort(),
+        pending_profile: authResult.pending.rows[0]?.profile,
+        rejected_profile: authResult.rejected.rows[0]?.profile,
+        directory_ids: authResult.directory.rows.map((row) => row.id),
+        directory_fields: authResult.directory.rows[0] ? Object.keys(authResult.directory.rows[0]).sort() : [],
+      })}`);
+
+      let authenticatedIdentity;
+      let authenticatedPrivateError;
+      try {
+        await asUser(LANDOWNER_ID, 'authenticated', async () => {
+          const identityResult = await authClient.query(`
+            SELECT current_user AS current_user,
+              session_user AS session_user,
+              auth.uid() AS auth_uid,
+              COALESCE(
+                (SELECT role.rolsuper FROM pg_catalog.pg_roles AS role WHERE role.rolname = session_user),
+                true
+              ) AS session_is_superuser;
+          `);
+          authenticatedIdentity = identityResult.rows[0];
+          await authClient.query(
+            'SELECT private.get_public_contractor_profile($1);',
+            [CONTRACTOR1_APPROVED]
+          );
+        }, authClient);
+      } catch (error) {
+        authenticatedPrivateError = error;
+      }
+      if (!authenticatedPrivateError || authenticatedPrivateError.code !== '42501'
+        || authenticatedIdentity?.current_user !== 'authenticated'
+        || authenticatedIdentity?.session_user !== 'authenticator'
+        || authenticatedIdentity?.auth_uid !== LANDOWNER_ID
+        || authenticatedIdentity?.session_is_superuser) {
+        throw new Error(
+          `Direct authenticated helper call did not fail with 42501 under the expected identity: ${JSON.stringify({
+            identity: authenticatedIdentity,
+            sqlstate: authenticatedPrivateError?.code,
+          })}`
+        );
+      }
+
+      let anonymousIdentity;
+      let anonymousPrivateError;
+      try {
+        await asUser(null, 'anon', async () => {
+          const identityResult = await authClient.query(`
+            SELECT current_user AS current_user,
+              session_user AS session_user,
+              auth.uid() AS auth_uid,
+              COALESCE(
+                (SELECT role.rolsuper FROM pg_catalog.pg_roles AS role WHERE role.rolname = session_user),
+                true
+              ) AS session_is_superuser;
+          `);
+          anonymousIdentity = identityResult.rows[0];
+          await authClient.query(
+            'SELECT private.get_public_contractor_profile($1);',
+            [CONTRACTOR1_APPROVED]
+          );
+        }, authClient);
+      } catch (error) {
+        anonymousPrivateError = error;
+      }
+      if (!anonymousPrivateError || anonymousPrivateError.code !== '42501'
+        || anonymousIdentity?.current_user !== 'anon'
+        || anonymousIdentity?.session_user !== 'authenticator'
+        || anonymousIdentity?.auth_uid !== null
+        || anonymousIdentity?.session_is_superuser) {
+        throw new Error(
+          `Direct anonymous helper call did not fail with 42501 under the expected identity: ${JSON.stringify({
+            identity: anonymousIdentity,
+            sqlstate: anonymousPrivateError?.code,
+          })}`
+        );
+      }
+      console.log(`[Contractor profile RPC direct-call denials] ${JSON.stringify({
+        authenticated: { identity: authenticatedIdentity, sqlstate: authenticatedPrivateError.code },
+        anon: { identity: anonymousIdentity, sqlstate: anonymousPrivateError.code },
+      })}`);
+    } finally {
+      if (connected) await authClient.end();
     }
   });
 
@@ -1075,10 +1367,31 @@ async function runRealSecurityTests() {
       if (!row.proconfig?.some((setting) => setting === 'search_path=pg_catalog')) {
         throw new Error(`${row.nspname}.${row.proname} lacks fixed search_path=pg_catalog`);
       }
-      const mustDefiner = row.nspname === 'private';
+      const mustDefiner = row.nspname === 'private'
+        || (row.nspname === 'public' && row.proname === 'get_public_contractor_profile');
       if (row.prosecdef !== mustDefiner) {
         throw new Error(`${row.nspname}.${row.proname} unexpected SECURITY DEFINER=${row.prosecdef}`);
       }
+    }
+    const selfProfileFunction = await client.query(`
+      SELECT p.prosecdef, p.proconfig
+      FROM pg_proc AS p
+      WHERE p.oid = 'public.get_my_contractor_profile()'::regprocedure;
+    `);
+    if (selfProfileFunction.rows.length !== 1
+      || selfProfileFunction.rows[0].prosecdef !== true
+      || !selfProfileFunction.rows[0].proconfig?.includes('search_path=pg_catalog')) {
+      throw new Error('Contractor self-profile RPC must be SECURITY DEFINER with fixed search_path=pg_catalog');
+    }
+    const selfProfileOwner = await client.query(`
+      SELECT roles.rolname
+      FROM pg_proc AS procedures
+      JOIN pg_roles AS roles ON roles.oid = procedures.proowner
+      WHERE procedures.oid = 'public.get_my_contractor_profile()'::regprocedure;
+    `);
+    if (selfProfileOwner.rows.length !== 1
+      || ['anon', 'authenticated', 'service_role'].includes(selfProfileOwner.rows[0].rolname)) {
+      throw new Error('Contractor self-profile RPC must be owned by a trusted database role');
     }
     const hardenedBusinessFunctions = await client.query(`
       SELECT p.oid::regprocedure AS function_name, p.proconfig
@@ -4179,6 +4492,19 @@ async function runRealSecurityTests() {
     } catch (err) { nonContractorDenied = err.code === '42501'; }
     if (!nonContractorDenied) throw new Error('A non-contractor updated a contractor profile');
 
+    let adminUpdateDenied = false;
+    try {
+      await asUser(ADMIN_ID, 'authenticated', () => client.query(
+        `SELECT public.update_my_contractor_profile('Admin edit', '', 1, ARRAY['masonry']);`
+      ));
+    } catch (err) { adminUpdateDenied = err.code === '42501'; }
+    if (!adminUpdateDenied) throw new Error('Admin used contractor self-service to update a contractor profile');
+
+    const profileTimestampBefore = await client.query(`
+      SELECT updated_at::text AS updated_at
+      FROM public.contractor_profiles
+      WHERE id = $1;
+    `, [CONTRACTOR2_PENDING]);
     let invalidProfileDenied = false;
     try {
       await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
@@ -4219,6 +4545,14 @@ async function runRealSecurityTests() {
       || persistedProfile.rows[0]?.verification_notes !== null) {
       throw new Error('The RPC changed protected verification data or failed to save the owner profile');
     }
+    const updatedAtCheck = await client.query(`
+      SELECT updated_at > $1::timestamptz AS advanced
+      FROM public.contractor_profiles
+      WHERE id = $2;
+    `, [profileTimestampBefore.rows[0]?.updated_at, CONTRACTOR2_PENDING]);
+    if (updatedAtCheck.rows[0]?.advanced !== true) {
+      throw new Error('The contractor profile update RPC did not advance updated_at');
+    }
 
     const pending = await client.query(
       `SELECT verification_status FROM public.contractor_profiles WHERE id = '${CONTRACTOR2_PENDING}';`
@@ -4228,7 +4562,7 @@ async function runRealSecurityTests() {
 
   await test('View Security: contractor_public_directory runs with its safe projection privileges', async () => {
     const res = await client.query(`
-      SELECT c.relname, c.reloptions
+      SELECT c.relname, c.reloptions, pg_catalog.pg_get_userbyid(c.relowner) AS owner
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'contractor_public_directory';
@@ -4237,9 +4571,37 @@ async function runRealSecurityTests() {
       throw new Error('View public.contractor_public_directory does not exist');
     }
     const reloptions = res.rows[0].reloptions || [];
-    const hasSecDefiner = reloptions.some(opt => opt === 'security_invoker=false' || opt === 'security_invoker=off');
-    if (!hasSecDefiner) {
-      throw new Error(`Expected security_invoker=false on contractor_public_directory, found: ${JSON.stringify(reloptions)}`);
+    const hasSecInvoker = reloptions.some(opt => opt === 'security_invoker=true' || opt === 'security_invoker=on');
+    const hasSecurityBarrier = reloptions.some(opt => opt === 'security_barrier=true' || opt === 'security_barrier=on');
+    const apiRoles = ['anon', 'authenticated', 'service_role'];
+    if (!hasSecInvoker || !hasSecurityBarrier || apiRoles.includes(res.rows[0].owner)) {
+      throw new Error(
+        `Unexpected contractor directory security options or owner: ${JSON.stringify(res.rows[0])}`
+      );
+    }
+    const columns = await client.query(`
+      SELECT array_agg(column_name::text ORDER BY ordinal_position) AS names
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'contractor_public_directory';
+    `);
+    const expectedColumns = [
+      'id', 'business_name', 'bio', 'specializations', 'years_of_experience',
+      'portfolio_items', 'city', 'avatar_url',
+    ];
+    if (columns.rows[0]?.names?.join(',') !== expectedColumns.join(',')) {
+      throw new Error(`Unexpected contractor directory columns: ${JSON.stringify(columns.rows[0]?.names)}`);
+    }
+    const grants = await client.query(`
+      SELECT has_table_privilege('anon', 'public.contractor_public_directory', 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', 'public.contractor_public_directory', 'SELECT') AS authenticated_select,
+        has_table_privilege('anon', 'public.contractor_profiles', 'SELECT') AS anon_profiles_select,
+        has_table_privilege('anon', 'public.profiles', 'SELECT') AS anon_public_profiles_select,
+        has_column_privilege('authenticated', 'public.contractor_profiles', 'verification_notes', 'SELECT') AS auth_private_column_select;
+    `);
+    if (grants.rows[0].anon_select || !grants.rows[0].authenticated_select
+      || grants.rows[0].anon_profiles_select || grants.rows[0].anon_public_profiles_select
+      || grants.rows[0].auth_private_column_select) {
+      throw new Error(`Unexpected contractor directory or base-table grants: ${JSON.stringify(grants.rows[0])}`);
     }
   });
 
@@ -4264,25 +4626,44 @@ async function runRealSecurityTests() {
     if (pending.rows[0]?.profile !== null) {
       throw new Error('The public contractor lookup exposed a non-approved profile');
     }
+    const rejected = await asUser(null, 'anon', () => client.query(
+      'SELECT public.get_public_contractor_profile($1) AS profile;',
+      [CONTRACTOR4_REJECTED]
+    ));
+    if (rejected.rows[0]?.profile !== null) {
+      throw new Error('The public contractor lookup exposed a rejected profile');
+    }
   });
 
-  await test('Profiles Privacy: anon cannot see any contractors in public directory (RLS enforced)', async () => {
+  await test('Profiles Privacy: anon is denied the authenticated-only contractor directory view', async () => {
     let denied = false;
     try {
       const res = await asUser(null, 'anon', () => client.query(`SELECT * FROM public.contractor_public_directory;`));
       if (res.rows.length !== 0) throw new Error(`Expected 0 rows for anon in contractor_public_directory, got ${res.rows.length}`);
     } catch (err) { denied = err.code === '42501'; }
-    if (!denied) throw new Error('Anon must not access authenticated contractor directory view');
+    if (!denied) throw new Error('Anon must be denied SELECT on the authenticated contractor directory view');
   });
 
   await test('Profiles Privacy: landowners see only approved public directory fields', async () => {
-    const res = await asUser(LANDOWNER_ID, 'authenticated', async () => {
-      return client.query(`SELECT * FROM public.contractor_public_directory;`);
+    const { rows, helperMismatches } = await asUser(LANDOWNER_ID, 'authenticated', async () => {
+      const directory = await client.query(`SELECT * FROM public.contractor_public_directory;`);
+      const mismatches = await client.query(`
+        SELECT directory.id
+        FROM public.contractor_public_directory AS directory
+        WHERE directory.city IS DISTINCT FROM
+            public.get_public_contractor_profile(directory.id)->>'city'
+          OR directory.avatar_url IS DISTINCT FROM
+            public.get_public_contractor_profile(directory.id)->>'avatar_url';
+      `);
+      return { rows: directory.rows, helperMismatches: mismatches.rows };
     });
-    if (res.rows.length < 1) {
+    if (rows.length < 1) {
       throw new Error('Expected at least 1 approved contractor in public directory for authenticated user');
     }
-    for (const c of res.rows) {
+    if (helperMismatches.length !== 0) {
+      throw new Error('Directory city/avatar fields do not match the approved-profile RPC projection');
+    }
+    for (const c of rows) {
       const expectedFields = [
         'id', 'business_name', 'bio', 'specializations', 'years_of_experience',
         'portfolio_items', 'city', 'avatar_url',
@@ -4291,8 +4672,9 @@ async function runRealSecurityTests() {
         throw new Error(`Unexpected contractor directory fields: ${Object.keys(c).join(',')}`);
       }
       if (c.id === CONTRACTOR2_PENDING) throw new Error('Pending contractor visible in public directory');
+      if (c.id === CONTRACTOR4_REJECTED) throw new Error('Rejected contractor visible in public directory');
     }
-    if (!res.rows.some((contractor) => contractor.id === CONTRACTOR1_APPROVED)) {
+    if (!rows.some((contractor) => contractor.id === CONTRACTOR1_APPROVED)) {
       throw new Error('Approved contractor is missing from the landowner directory');
     }
   });
@@ -4306,6 +4688,14 @@ async function runRealSecurityTests() {
     } catch (err) { privateReadDenied = err.code === '42501'; }
     if (!privateReadDenied) throw new Error('Authenticated contractor could read private verification fields');
 
+    let landownerReadDenied = false;
+    try {
+      await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
+        `SELECT verification_notes, verified_at, verified_by FROM public.contractor_profiles WHERE id = '${CONTRACTOR1_APPROVED}';`
+      ));
+    } catch (err) { landownerReadDenied = err.code === '42501'; }
+    if (!landownerReadDenied) throw new Error('Landowner could read private contractor verification fields');
+
     const safeProfile = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
       `SELECT id, business_name, verification_status FROM public.contractor_profiles WHERE id = '${CONTRACTOR1_APPROVED}';`
     ));
@@ -4316,9 +4706,52 @@ async function runRealSecurityTests() {
     const selfProfile = await asUser(CONTRACTOR1_APPROVED, 'authenticated', () => client.query(
       `SELECT public.get_my_contractor_profile() AS profile;`
     ));
-    if (selfProfile.rows[0].profile?.id !== CONTRACTOR1_APPROVED) {
+    const selfProfileData = selfProfile.rows[0]?.profile;
+    const expectedSelfProfileFields = [
+      'bio',
+      'business_name',
+      'id',
+      'portfolio_items',
+      'specializations',
+      'verification_notes',
+      'verification_status',
+      'years_of_experience',
+    ];
+    if (selfProfileData?.id !== CONTRACTOR1_APPROVED) {
       throw new Error('Contractor self-profile RPC returned the wrong profile');
     }
+    if (Object.keys(selfProfileData).sort().join(',')
+      !== expectedSelfProfileFields.sort().join(',')
+      || selfProfileData.verification_status !== 'approved'
+      || selfProfileData.verification_notes !== null) {
+      throw new Error('Contractor self-profile RPC returned fields outside its approved projection');
+    }
+    const otherSelfProfile = await asUser(CONTRACTOR3_APPROVED, 'authenticated', () => client.query(
+      `SELECT public.get_my_contractor_profile() AS profile;`
+    ));
+    if (otherSelfProfile.rows[0]?.profile?.id !== CONTRACTOR3_APPROVED) {
+      throw new Error('Contractor self-profile RPC returned another contractor profile');
+    }
+    const pendingSelfProfile = await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+      `SELECT public.get_my_contractor_profile() AS profile;`
+    ));
+    if (pendingSelfProfile.rows[0]?.profile?.verification_status !== 'pending'
+      || pendingSelfProfile.rows[0]?.profile?.verification_notes !== null) {
+      throw new Error('Pending contractor received verification notes or an incorrect status');
+    }
+    const missingSelfProfile = await asUser(CONTRACTOR5_NO_PROFILE, 'authenticated', () => client.query(
+      `SELECT public.get_my_contractor_profile() AS profile;`
+    ));
+    if (missingSelfProfile.rows[0]?.profile !== null) {
+      throw new Error('Contractor without a contractor profile should receive NULL');
+    }
+    let anonymousDenied = false;
+    try {
+      await asUser(null, 'anon', () => client.query(
+        `SELECT public.get_my_contractor_profile();`
+      ));
+    } catch (err) { anonymousDenied = err.code === '42501'; }
+    if (!anonymousDenied) throw new Error('Anonymous role executed the contractor self-profile RPC');
     let nonContractorDenied = false;
     try {
       await asUser(LANDOWNER_ID, 'authenticated', () => client.query(
@@ -4326,6 +4759,13 @@ async function runRealSecurityTests() {
       ));
     } catch (err) { nonContractorDenied = err.code === '42501'; }
     if (!nonContractorDenied) throw new Error('Non-contractor accessed the contractor self-profile RPC');
+    let adminDenied = false;
+    try {
+      await asUser(ADMIN_ID, 'authenticated', () => client.query(
+        `SELECT public.get_my_contractor_profile();`
+      ));
+    } catch (err) { adminDenied = err.code === '42501'; }
+    if (!adminDenied) throw new Error('Admin accessed the contractor self-profile RPC');
 
     const pending = await asUser(ADMIN_ID, 'authenticated', () => client.query(
       `SELECT public.admin_get_pending_verifications() AS verification;`
@@ -5739,6 +6179,16 @@ async function runRealSecurityTests() {
       || profile.rows[0]?.verification_notes !== 'المستندات المرفقة غير مكتملة'
       || profile.rows[0]?.verified_by !== ADMIN_ID) {
       throw new Error('Admin rejection was not persisted with reviewer identity');
+    }
+
+    const rejectedSelfProfile = await asUser(CONTRACTOR2_PENDING, 'authenticated', () => client.query(
+      `SELECT public.get_my_contractor_profile() AS profile;`
+    ));
+    if (rejectedSelfProfile.rows[0]?.profile?.verification_status !== 'rejected'
+      || rejectedSelfProfile.rows[0]?.profile?.verification_notes !== 'المستندات المرفقة غير مكتملة'
+      || Object.prototype.hasOwnProperty.call(rejectedSelfProfile.rows[0]?.profile || {}, 'verified_by')
+      || Object.prototype.hasOwnProperty.call(rejectedSelfProfile.rows[0]?.profile || {}, 'verified_at')) {
+      throw new Error('Contractor self-profile did not return only its intended rejection details');
     }
 
     let duplicateRejected = false;
