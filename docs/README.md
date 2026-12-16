@@ -22,6 +22,10 @@ Official Figma design: https://www.figma.com/design/oNUAk7viZgNJ82x8B92wqn
 
 - [BuildMatch DEPI Final Evaluation](../presentation/BuildMatch_DEPI_Final_Evaluation.pptx)
 
+## Infographic
+
+- [BuildMatch DEPI Infogram](infographic/BuildMatch-DEPI-Infogram.jpg)
+
 ## Existing repository documentation
 
 The documentation package does not remove existing useful material. Historical reports, diagrams, requirements, setup guides, and completion records remain available in:
