@@ -118,6 +118,27 @@ describe('adminService', () => {
     });
   });
 
+  it('loads project packages with proposal counts through the package foreign key', async () => {
+    const project = {
+      id: 'project-1',
+      project_packages: [{ id: 'package-1', proposals: [{ count: 2 }] }],
+    };
+    const query = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: project, error: null }),
+    };
+    query.select.mockReturnValue(query);
+    query.eq.mockReturnValue(query);
+    from.mockReturnValue(query);
+
+    await expect(adminService.getProjectById('project-1')).resolves.toEqual(project);
+    expect(query.select).toHaveBeenCalledWith(
+      '*, profiles(full_name, phone, city), project_packages(*, assigned_contractor:contractor_profiles(business_name, verification_status), proposals!proposals_package_id_fkey(count))'
+    );
+    expect(query.eq).toHaveBeenCalledWith('id', 'project-1');
+  });
+
   it('loads paginated redacted-safe audit records', async () => {
     const chain = chainableResult({
       data: [{

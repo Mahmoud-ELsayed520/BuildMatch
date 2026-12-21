@@ -94,7 +94,7 @@ export const adminService = {
   async getProjectById(projectId) {
     const { data, error } = await supabase
       .from('projects')
-      .select('*, profiles(full_name, phone, city), project_packages(*, assigned_contractor:contractor_profiles(business_name, verification_status), proposals(count))')
+      .select('*, profiles(full_name, phone, city), project_packages(*, assigned_contractor:contractor_profiles(business_name, verification_status), proposals!proposals_package_id_fkey(count))')
       .eq('id', projectId)
       .maybeSingle();
     if (error) throw error;

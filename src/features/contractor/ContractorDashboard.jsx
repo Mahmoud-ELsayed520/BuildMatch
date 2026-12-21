@@ -24,9 +24,10 @@ function ContractorOverview() {
     setLoading(true);
     setLoadError('');
     try {
-      const nextProposals = (await proposalService.getMyProposals()) || [];
+      const nextProposals = await proposalService.getMyProposals();
       if (sequence === requestSequence.current) setProposals(nextProposals);
     } catch (err) {
+      console.error('Failed to load contractor dashboard proposals', err);
       if (sequence === requestSequence.current) setLoadError(parseSupabaseError(err));
     } finally {
       if (sequence === requestSequence.current) setLoading(false);

@@ -39,11 +39,12 @@ export const proposalService = {
 
     const { data, error } = await supabase
       .from('proposals')
-      .select('*, package:project_packages(*, project:projects(title, city)), proposal_items(*)')
+      .select('*, package:project_packages!proposals_package_id_fkey(*, project:projects(title, city)), proposal_items(*)')
       .eq('contractor_id', user.id)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
+    if (!Array.isArray(data)) throw new Error('Invalid contractor proposals response.');
     return data;
   },
 

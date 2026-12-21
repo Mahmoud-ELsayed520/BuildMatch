@@ -13,10 +13,15 @@ describe('proposalService write contracts', () => {
     supabase.auth.getUser.mockResolvedValue({ data: { user: { id: 'contractor-1' } } });
   });
 
-  it('retrieves BOQ rows with each contractor-owned proposal in one nested query', async () => {
+  it('retrieves proposals with their package, project, and BOQ through the package foreign key', async () => {
     const rows = [{
       id: 'proposal-1',
       contractor_id: 'contractor-1',
+      package: {
+        id: 'package-1',
+        title: 'Concrete works',
+        project: { title: 'Villa', city: 'Cairo' },
+      },
       proposal_items: [{ id: 'item-1', item_description: 'Concrete', quantity: 2, unit: 'm3', unit_price: 5, total_price: 10 }],
     }];
     const order = vi.fn().mockResolvedValue({ data: rows, error: null });
@@ -26,8 +31,27 @@ describe('proposalService write contracts', () => {
 
     await expect(proposalService.getMyProposals()).resolves.toEqual(rows);
     expect(supabase.from).toHaveBeenCalledWith('proposals');
-    expect(select).toHaveBeenCalledWith('*, package:project_packages(*, project:projects(title, city)), proposal_items(*)');
+    expect(select).toHaveBeenCalledWith('*, package:project_packages!proposals_package_id_fkey(*, project:projects(title, city)), proposal_items(*)');
     expect(eq).toHaveBeenCalledWith('contractor_id', 'contractor-1');
+  });
+
+  it('propagates proposal query errors instead of returning an empty list', async () => {
+    const error = { code: 'PGRST201', message: 'Ambiguous relationship' };
+    const order = vi.fn().mockResolvedValue({ data: null, error });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    supabase.from.mockReturnValue({ select });
+
+    await expect(proposalService.getMyProposals()).rejects.toBe(error);
+  });
+
+  it('rejects a malformed proposals response instead of treating it as empty', async () => {
+    const order = vi.fn().mockResolvedValue({ data: null, error: null });
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    supabase.from.mockReturnValue({ select });
+
+    await expect(proposalService.getMyProposals()).rejects.toThrow('Invalid contractor proposals response.');
   });
 
   it('submits proposal and BOQ together through the authenticated database RPC', async () => {

@@ -38,12 +38,18 @@ export function ContractorDiscoveryPage() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [myProfile, setMyProfile] = useState(null);
   const [biddedPackageIds, setBiddedPackageIds] = useState(() => new Set());
+  const [proposalsAvailable, setProposalsAvailable] = useState(false);
   const [selected, setSelected] = useState(null);
   const [applyingToId, setApplyingToId] = useState(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError('');
+    if (isContractor && user) {
+      setContextError('');
+      setProposalsAvailable(false);
+      setBiddedPackageIds(new Set());
+    }
     try {
       const projects = await projectService.getPublishedProjects();
       setItems(flattenBiddablePackages(projects));
@@ -55,7 +61,6 @@ export function ContractorDiscoveryPage() {
 
     // Contractor-only context (verification + existing bids). Failing here must not hide the list.
     if (isContractor && user) {
-      setContextError('');
       const [profileResult, proposalsResult] = await Promise.allSettled([
         contractorService.getMyProfile(user.id),
         proposalService.getMyProposals(),
@@ -66,12 +71,14 @@ export function ContractorDiscoveryPage() {
       }
       if (proposalsResult.status === 'fulfilled') {
         setBiddedPackageIds(new Set(
-          (proposalsResult.value || [])
+          proposalsResult.value
             .filter((proposal) => ACTIVE_PROPOSAL_STATUSES.includes(proposal.status))
             .map((proposal) => proposal.package_id)
         ));
+        setProposalsAvailable(true);
       }
       if (proposalsResult.status === 'rejected') {
+        console.error('Failed to verify existing contractor proposals in discovery', proposalsResult.reason);
         setContextError((current) => current
           ? `${current} وتعذر تحميل العروض السابقة.`
           : 'تعذر تحميل العروض السابقة؛ لا نعرض حالة التقديم كحالة مؤكدة.');
@@ -94,6 +101,7 @@ export function ContractorDiscoveryPage() {
 
   const getApplyState = (item) => {
     if (!isContractor) return 'hidden';
+    if (!proposalsAvailable) return 'context-unavailable';
     if (biddedPackageIds.has(item.id)) return 'already';
     if (!myProfile) return 'context-unavailable';
     return isVerified ? 'ready' : 'unverified';
@@ -234,7 +242,7 @@ export function ContractorDiscoveryPage() {
                   <div className="flex flex-wrap items-center gap-1.5 mb-2">
                     <Badge variant="brand">{SPECIALIZATION_LABELS[item.category] || item.category}</Badge>
                     {matchesSpecialization && <Badge variant="success">يطابق تخصصك</Badge>}
-                    {biddedPackageIds.has(item.id) && <Badge variant="warning">قدّمت عرضاً</Badge>}
+                    {proposalsAvailable && biddedPackageIds.has(item.id) && <Badge variant="warning">قدّمت عرضاً</Badge>}
                   </div>
                   <h3 className="text-base font-bold text-gray-900">{item.title}</h3>
                   <p className="text-xs text-gray-500 mt-0.5">{item.project.title}</p>

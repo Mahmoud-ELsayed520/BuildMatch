@@ -43,8 +43,9 @@ export function ContractorProposalsPage() {
     setLoading(true);
     setLoadError('');
     try {
-      setProposals((await proposalService.getMyProposals()) || []);
+      setProposals(await proposalService.getMyProposals());
     } catch (err) {
+      console.error('Failed to load contractor proposals page', err);
       setLoadError(parseSupabaseError(err));
     } finally {
       setLoading(false);
